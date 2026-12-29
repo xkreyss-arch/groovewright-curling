@@ -98,7 +98,7 @@ export function cpuCall(m, stones, rng) {
 export function releaseVelocity(hack, tx, ty, power, spin) {
   const dx = tx - hack.x, dy = ty - hack.y, d = Math.hypot(dx, dy);
   const speed = 90 + power * 2.8;                  // power 72 ~ draw weight to the button
-  const aimY = dy - spin * d * 0.085;              // aim off for the bend
+  const aimY = dy - spin * d * 0.18;              // aim off for the bend
   const a = Math.atan2(aimY, dx);
   return { vx: Math.cos(a) * speed, vy: Math.sin(a) * speed };
 }

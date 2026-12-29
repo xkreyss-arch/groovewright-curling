@@ -28,7 +28,7 @@ function sim(stones, grooves, team, tx, ty, power, spin, sweepFn = null) {
   cullStones(stones, s);
   return s;
 }
-const carveArc = (stones, grooves) => sim(stones, grooves, 'red', 960, 270, 58, 1, s => s.x > 430);
+const carveArc = (stones, grooves) => sim(stones, grooves, 'red', 960, 294, 58, 1, s => s.x > 430);
 
 test('carving charges are limited per end and refill', () => {
   const m = newMatch();
@@ -44,26 +44,26 @@ test('carving charges are limited per end and refill', () => {
 
 test('a groove bends the carving team\'s own next stone', () => {
   const stA = [], grA = []; carveArc(stA, grA);
-  const withGroove = sim(stA, grA, 'red', 950, 300, 72, 1);
+  const withGroove = sim(stA, grA, 'red', 950, 324, 72, 1);
   const stB = [], grB = []; carveArc(stB, grB);
-  const noGroove = sim(stB, [], 'red', 950, 300, 72, 1);   // control: same throw, no groove
+  const noGroove = sim(stB, [], 'red', 950, 324, 72, 1);   // control: same throw, no groove
   const bend = Math.hypot(withGroove.x - noGroove.x, withGroove.y - noGroove.y);
   assert.ok(bend > 25, `own stone bent ${bend.toFixed(0)}px by its own groove`);
 });
 
 test('a groove also bends the opponent\'s stone', () => {
   const stA = [], grA = []; carveArc(stA, grA);
-  const withGroove = sim(stA, grA, 'blue', 950, 300, 72, 1);
+  const withGroove = sim(stA, grA, 'blue', 950, 324, 72, 1);
   const stB = [], grB = []; carveArc(stB, grB);
-  const noGroove = sim(stB, [], 'blue', 950, 300, 72, 1);
+  const noGroove = sim(stB, [], 'blue', 950, 324, 72, 1);
   assert.ok(Math.hypot(withGroove.x - noGroove.x, withGroove.y - noGroove.y) > 25);
 });
 
 test('take-out weight drives shot stone out of the house', () => {
   const st = [], gr = [];
-  const blue = sim(st, gr, 'blue', 988, 394, 72, 1);
+  const blue = sim(st, gr, 'blue', 988, HOUSE.y, 72, 1);
   const before = Math.hypot(blue.x - HOUSE.x, blue.y - HOUSE.y);
-  sim(st, gr, 'red', 950, 440, 88, 1);
+  sim(st, gr, 'red', 988, HOUSE.y, 88, 1);
   const after = Math.hypot(blue.x - HOUSE.x, blue.y - HOUSE.y);
   assert.ok(after > before + 80, `blue moved ${before.toFixed(0)} -> ${after.toFixed(0)}px from button`);
 });
@@ -98,4 +98,21 @@ test('hammer, throw order, stones left and scoring stay consistent', () => {
   assert.equal(m2.score.red, 2);
   assert.equal(m2.hammer, 'blue');                   // scored team loses hammer
   assert.deepEqual(m2.endScores, [{ red: 2, blue: 0 }]);
+});
+
+test('cover throw: groove bends it onto the button, straight misses by a house radius', () => {
+  // Exact cover scenario from main.js setupShot('cover'), run to rest.
+  const st = [], gr = [];
+  sim(st, gr, 'red', 988, 442, 58, 1, s => s.x > 300);        // carve the arc
+  sim(st, gr, 'blue', 820, 560, 60, -1);                      // guard low
+  const hero = sim(st, gr, 'red', 988, 244, 60, 1, s => s.x > 760);
+  const ghost = sim([], [], 'red', 988, 244, 60, 1, s => s.x > 760);  // no groove
+  const dHero = Math.hypot(hero.x - HOUSE.x, hero.y - HOUSE.y);
+  const dGhost = Math.hypot(ghost.x - HOUSE.x, ghost.y - HOUSE.y);
+  const gap = Math.hypot(hero.x - ghost.x, hero.y - ghost.y);
+  console.log(`cover bend: hero (${hero.x.toFixed(0)},${hero.y.toFixed(0)}) dButton=${dHero.toFixed(1)} ` +
+    `ghost (${ghost.x.toFixed(0)},${ghost.y.toFixed(0)}) dButton=${dGhost.toFixed(1)} gap=${gap.toFixed(1)} houseR=${HOUSE.r12}`);
+  assert.ok(dHero <= HOUSE.button, `hero ends on the button (${dHero.toFixed(0)}px)`);
+  assert.ok(dGhost > HOUSE.r12, `straight throw ends outside the house (${dGhost.toFixed(0)}px)`);
+  assert.ok(gap >= HOUSE.r12, `endpoint gap ${gap.toFixed(0)}px >= house radius ${HOUSE.r12}px`);
 });

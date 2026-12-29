@@ -10,8 +10,21 @@ function iceTexture() {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'), rng = makeRng(20261229);
   const grad = g.createLinearGradient(0, SHEET.y, 0, SHEET.y + SHEET.h);
-  grad.addColorStop(0, '#eef6fb'); grad.addColorStop(0.5, '#dcecf6'); grad.addColorStop(1, '#cfe3f1');
+  grad.addColorStop(0, '#f2f8fc'); grad.addColorStop(0.45, '#dfeef8'); grad.addColorStop(1, '#c3dcee');
   g.fillStyle = grad; g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
+  // Arena light sheen: two soft diagonal bands across the ice.
+  for (const [off, alpha] of [[-260, 0.25], [340, 0.17]]) {
+    const sheen = g.createLinearGradient(SHEET.x + off, SHEET.y, SHEET.x + off + 520, SHEET.y + SHEET.h);
+    sheen.addColorStop(0, 'rgba(255,255,255,0)');
+    sheen.addColorStop(0.5, `rgba(255,255,255,${alpha})`);
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = sheen; g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
+  }
+  // Cool depth toward the far boards.
+  const depth = g.createLinearGradient(SHEET.x, 0, SHEET.x + SHEET.w, 0);
+  depth.addColorStop(0, 'rgba(70,120,165,.14)'); depth.addColorStop(0.35, 'rgba(70,120,165,0)');
+  depth.addColorStop(1, 'rgba(70,120,165,.10)');
+  g.fillStyle = depth; g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
   for (let i = 0; i < 9000; i++) {                       // pebble: frozen droplets
     const x = SHEET.x + rng() * SHEET.w, y = SHEET.y + rng() * SHEET.h;
     g.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,.5)' : 'rgba(150,185,215,.35)';
@@ -39,6 +52,13 @@ export function drawSheet(g) {
   ring(g, HOUSE.r4, '#d92b2b'); ring(g, HOUSE.button, '#f4f9fc');
   g.strokeStyle = 'rgba(20,50,80,.55)'; g.lineWidth = 2;
   for (const r of [HOUSE.r12, HOUSE.r8, HOUSE.r4]) { g.beginPath(); g.arc(HOUSE.x, HOUSE.y, r, 0, 7); g.stroke(); }
+  // Painted rings under ice: gloss arc + soft inner shadow for depth.
+  g.save(); g.beginPath(); g.arc(HOUSE.x, HOUSE.y, HOUSE.r12, 0, 7); g.clip();
+  const gloss = g.createLinearGradient(HOUSE.x - HOUSE.r12, HOUSE.y - HOUSE.r12, HOUSE.x + HOUSE.r12, HOUSE.y + HOUSE.r12);
+  gloss.addColorStop(0, 'rgba(255,255,255,.34)'); gloss.addColorStop(0.42, 'rgba(255,255,255,.04)');
+  gloss.addColorStop(0.75, 'rgba(10,40,80,.10)'); gloss.addColorStop(1, 'rgba(10,40,80,.20)');
+  g.fillStyle = gloss; g.fillRect(HOUSE.x - HOUSE.r12, HOUSE.y - HOUSE.r12, HOUSE.r12 * 2, HOUSE.r12 * 2);
+  g.restore();
   // Lines: centre, tee, hog, back, hack.
   g.strokeStyle = 'rgba(30,70,110,.5)'; g.lineWidth = 2;
   g.beginPath(); g.moveTo(SHEET.x, HOUSE.y); g.lineTo(SHEET.x + SHEET.w, HOUSE.y); g.stroke();
@@ -60,7 +80,7 @@ export function drawSheet(g) {
 export function drawGrooves(g, grooves, t) {
   if (grooves.length < 2) return;
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const [w, style] of [[19, 'rgba(255,170,20,.20)'], [11, 'rgba(255,190,40,.45)'], [5, 'rgba(255,225,120,.95)']]) {
+  for (const [w, style] of [[26, 'rgba(255,170,20,.22)'], [15, 'rgba(255,190,40,.50)'], [7, 'rgba(255,225,120,.98)']]) {
     g.strokeStyle = style; g.lineWidth = w; g.beginPath();
     let pen = false;
     for (let i = 0; i < grooves.length; i++) {
@@ -80,23 +100,33 @@ export function drawGrooves(g, grooves, t) {
   g.restore();
 }
 
-// The ghost: where this stone would have gone with no groove — a dashed
-// straight line from the release point. The solid trail is where it
-// actually went. The gap between them IS the mechanic.
-export function drawGhostAndTrail(g, stone) {
+// The ghost: the same throw simulated with no groove in the ice —
+// dashed, ending where it really would have stopped. The solid gold
+// trail is where the stone actually went. The gap IS the mechanic.
+export function drawGhostAndTrail(g, stone, ghostTrail) {
   if (!stone || !stone.release) return;
-  const r = stone.release, d = Math.hypot(r.vx, r.vy) || 1;
-  const ex = r.x + (r.vx / d) * 1020, ey = r.y + (r.vy / d) * 1020;
-  g.save();
-  g.strokeStyle = 'rgba(18,45,75,.75)'; g.lineWidth = 3.5; g.setLineDash([12, 10]);
-  g.beginPath(); g.moveTo(r.x, r.y); g.lineTo(ex, ey); g.stroke(); g.setLineDash([]);
-  g.font = '800 15px system-ui,sans-serif'; g.textAlign = 'center';
-  const lx = clamp(r.x + (r.vx / d) * 470, 240, 1130), ly = clamp(r.y + (r.vy / d) * 470 - 18, 180, 620);
-  g.fillStyle = 'rgba(240,248,255,.88)'; roundRect(g, lx - 74, ly - 19, 148, 26, 8); g.fill();
-  g.fillStyle = '#12304e'; g.fillText('straight throw', lx, ly);
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  if (ghostTrail && ghostTrail.length > 1) {
+    for (const [w, style] of [[8, 'rgba(255,255,255,.8)'], [4, 'rgba(18,45,75,.9)']]) {
+      g.strokeStyle = style; g.lineWidth = w; g.setLineDash([13, 10]);
+      g.beginPath();
+      ghostTrail.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y));
+      g.stroke(); g.setLineDash([]);
+    }
+    const e = ghostTrail[ghostTrail.length - 1];
+    g.strokeStyle = '#c22'; g.lineWidth = 5;
+    g.beginPath();
+    g.moveTo(e.x - 13, e.y - 13); g.lineTo(e.x + 13, e.y + 13);
+    g.moveTo(e.x + 13, e.y - 13); g.lineTo(e.x - 13, e.y + 13);
+    g.stroke();
+    g.font = '800 19px system-ui,sans-serif'; g.textAlign = 'center';
+    const lx = clamp(e.x, 250, 1080), ly = clamp(e.y - 34, 185, 620);
+    g.fillStyle = 'rgba(240,248,255,.92)'; roundRect(g, lx - 112, ly - 23, 224, 32, 9); g.fill();
+    g.strokeStyle = 'rgba(18,45,75,.5)'; g.lineWidth = 1.5; roundRect(g, lx - 112, ly - 23, 224, 32, 9); g.stroke();
+    g.fillStyle = '#12304e'; g.fillText('straight throw misses', lx, ly);
+  }
   if (stone.trail && stone.trail.length > 1) {
-    g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const [w, style] of [[9, 'rgba(255,255,255,.75)'], [4, 'rgba(255,190,40,.95)']]) {
+    for (const [w, style] of [[11, 'rgba(255,255,255,.9)'], [6, 'rgba(217,43,43,.98)']]) {
       g.strokeStyle = style; g.lineWidth = w; g.beginPath();
       stone.trail.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y));
       g.lineTo(stone.x, stone.y); g.stroke();
@@ -104,13 +134,29 @@ export function drawGhostAndTrail(g, stone) {
   }
   g.restore();
 }
-export function drawRideTag(g, stone) {
-  if (!stone) return;
-  g.save(); g.textAlign = 'center'; g.font = '900 17px system-ui,sans-serif';
-  const x = clamp(stone.x, 170, 1110), y = clamp(stone.y - 52, 185, 600);
-  g.fillStyle = '#ffd23e'; roundRect(g, x - 96, y - 22, 192, 30, 9); g.fill();
-  g.strokeStyle = '#8a5a00'; g.lineWidth = 2; roundRect(g, x - 96, y - 22, 192, 30, 9); g.stroke();
-  g.fillStyle = '#3a2700'; g.fillText('GROOVE BENDS IT ↷', x, y);
+// Label pinned at the bend: the trail point farthest from the ghost
+// path — where the groove visibly takes the stone away from straight.
+export function drawRideTag(g, stone, ghostTrail) {
+  if (!stone || !stone.trail || stone.trail.length < 3) return;
+  let bend = stone.trail[Math.floor(stone.trail.length / 2)], best = -1;
+  if (ghostTrail && ghostTrail.length) {
+    const mid = stone.trail.slice(Math.floor(stone.trail.length * 0.15), Math.ceil(stone.trail.length * 0.82));
+    for (const p of mid) {
+      let d = 1e9;
+      for (const q of ghostTrail) d = Math.min(d, Math.hypot(p.x - q.x, p.y - q.y));
+      if (d > best) { best = d; bend = p; }
+    }
+  }
+  g.save(); g.textAlign = 'center';
+  g.fillStyle = '#ffd23e'; g.strokeStyle = '#8a5a00'; g.lineWidth = 2;
+  g.beginPath(); g.arc(bend.x, bend.y, 8, 0, 7); g.fill(); g.stroke();
+  const x = clamp(bend.x, 190, 1090), y = clamp(bend.y - 58, 196, 620);
+  g.strokeStyle = '#8a5a00'; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(bend.x, bend.y - 8); g.lineTo(x, y + 16); g.stroke();
+  g.font = '900 20px system-ui,sans-serif';
+  g.fillStyle = '#ffd23e'; roundRect(g, x - 112, y - 24, 224, 36, 10); g.fill();
+  g.strokeStyle = '#8a5a00'; roundRect(g, x - 112, y - 24, 224, 36, 10); g.stroke();
+  g.fillStyle = '#3a2700'; g.fillText('GROOVE BENDS IT \u21b7', x, y);
   g.restore();
 }
 export function drawImpact(g, impact) {
@@ -132,23 +178,43 @@ export function drawStone(g, s, highlight) {
   if (s.dead) return;
   const team = TEAMS[s.team];
   g.save();
-  g.fillStyle = 'rgba(15,40,65,.35)';
-  g.beginPath(); g.ellipse(s.x + 5, s.y + 7, STONE_R, STONE_R * 0.82, 0, 0, 7); g.fill();
-  const body = g.createRadialGradient(s.x - 8, s.y - 9, 4, s.x, s.y, STONE_R + 2);
-  body.addColorStop(0, '#5a6a78'); body.addColorStop(0.55, '#33414f'); body.addColorStop(1, '#141e28');
+  // Soft contact shadow + faint ice reflection below the granite.
+  g.fillStyle = 'rgba(15,40,65,.16)';
+  g.beginPath(); g.ellipse(s.x + 3, s.y + STONE_R + 7, STONE_R * 0.92, 8, 0, 0, 7); g.fill();
+  g.shadowColor = 'rgba(10,35,60,.45)'; g.shadowBlur = 13; g.shadowOffsetY = 6;
+  const body = g.createRadialGradient(s.x - 9, s.y - 11, 4, s.x, s.y, STONE_R + 3);
+  body.addColorStop(0, '#7d8fa0'); body.addColorStop(0.45, '#46586a');
+  body.addColorStop(0.8, '#24313f'); body.addColorStop(1, '#101922');
   g.fillStyle = body; g.beginPath(); g.arc(s.x, s.y, STONE_R, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 2; g.stroke();
-  g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 4;         // running band
-  g.beginPath(); g.arc(s.x, s.y, STONE_R - 5, 0, 7); g.stroke();
-  const cap = g.createRadialGradient(s.x - 5, s.y - 6, 2, s.x, s.y, 16);
-  cap.addColorStop(0, team.light); cap.addColorStop(0.6, team.main); cap.addColorStop(1, team.dark);
-  g.fillStyle = cap; g.beginPath(); g.arc(s.x, s.y, 15, 0, 7); g.fill();
-  g.save(); g.translate(s.x, s.y); g.rotate(s.angle);        // handle
-  g.fillStyle = team.dark; g.fillRect(-3.5, -13, 7, 26);
-  g.fillStyle = team.light; g.fillRect(-3.5, -13, 7, 6);
+  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+  // Granite speckle, fixed to the stone so it turns with the handle.
+  g.save(); g.beginPath(); g.arc(s.x, s.y, STONE_R - 2, 0, 7); g.clip();
+  g.translate(s.x, s.y); g.rotate(s.angle || 0);
+  const rng = makeRng(987654);
+  for (let i = 0; i < 90; i++) {
+    const a = rng() * 6.283, r = Math.sqrt(rng()) * (STONE_R - 3);
+    g.fillStyle = rng() < 0.55 ? 'rgba(255,255,255,.20)' : 'rgba(0,0,0,.28)';
+    g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, 0.7 + rng() * 1.5, 0, 7); g.fill();
+  }
   g.restore();
-  g.fillStyle = 'rgba(255,255,255,.75)';
-  g.beginPath(); g.ellipse(s.x - 10, s.y - 13, 7, 4, -0.7, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 2;
+  g.beginPath(); g.arc(s.x, s.y, STONE_R - 1, 0, 7); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 4;         // running band
+  g.beginPath(); g.arc(s.x, s.y, STONE_R - 5, 0, 7); g.stroke();
+  const cap = g.createRadialGradient(s.x - 6, s.y - 7, 2, s.x, s.y, 17);
+  cap.addColorStop(0, team.light); cap.addColorStop(0.55, team.main); cap.addColorStop(1, team.dark);
+  g.fillStyle = cap; g.beginPath(); g.arc(s.x, s.y, 15.5, 0, 7); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1.5; g.stroke();
+  g.save(); g.translate(s.x, s.y); g.rotate(s.angle);        // polished handle
+  g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 5; g.shadowOffsetY = 3;
+  const grip = g.createLinearGradient(-5, 0, 5, 0);
+  grip.addColorStop(0, team.dark); grip.addColorStop(0.45, team.light); grip.addColorStop(1, team.dark);
+  g.fillStyle = grip; roundRect(g, -4.5, -14, 9, 28, 4); g.fill();
+  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+  g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(-2.2, -13, 2.4, 24);
+  g.restore();
+  g.fillStyle = 'rgba(255,255,255,.8)';                       // specular kiss
+  g.beginPath(); g.ellipse(s.x - 11, s.y - 14, 8, 4.5, -0.7, 0, 7); g.fill();
   if (highlight) {                                            // counting stone
     g.strokeStyle = '#ffd23e'; g.lineWidth = 5;
     g.beginPath(); g.arc(s.x, s.y, STONE_R + 7, 0, 7); g.stroke();
@@ -158,31 +224,59 @@ export function drawStone(g, s, highlight) {
   g.restore();
 }
 
-// Sweeper's brush: head, bristles and handle, with motion streaks while
-// it is carving. The pale trail behind it is the brush trail on the ice.
+// Sweeper's brush, big and mid-stroke: bright brush strokes and ice
+// shavings fly off the head while the gold groove forms behind it.
 export function drawBrush(g, brush, carving, t) {
   if (!brush) return;
-  g.save();
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
   if (brush.trail && brush.trail.length > 1) {
-    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 15; g.lineCap = 'round';
-    g.beginPath(); brush.trail.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.stroke();
+    // Scrubbed-ice strokes: layered bright bands behind the head.
+    for (const [w, style, off] of [[34, 'rgba(255,255,255,.30)', 0], [20, 'rgba(255,255,255,.5)', 0],
+                                   [7, 'rgba(255,255,255,.85)', -9], [7, 'rgba(255,255,255,.85)', 9]]) {
+      g.strokeStyle = style; g.lineWidth = w; g.beginPath();
+      brush.trail.forEach((p, i) => i ? g.lineTo(p.x, p.y + off) : g.moveTo(p.x, p.y + off));
+      g.stroke();
+    }
   }
   g.translate(brush.x, brush.y); g.rotate(brush.angle || -0.6);
   if (carving) {
-    g.strokeStyle = 'rgba(255,205,60,.85)'; g.lineWidth = 3.5;
-    for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(-18, i * 8); g.lineTo(-40 - Math.abs(i) * 3, i * 10); g.stroke(); }
+    // Motion streaks + ice shavings spraying off the bristles.
+    g.strokeStyle = 'rgba(255,205,60,.9)'; g.lineWidth = 4;
+    for (let i = -3; i <= 3; i++) {
+      g.beginPath(); g.moveTo(-34, i * 13);
+      g.lineTo(-72 - Math.abs(i) * 5, i * 17); g.stroke();
+    }
+    const rng = makeRng(13579);
+    for (let i = 0; i < 46; i++) {
+      const x = -30 - rng() * 78, y = (rng() - 0.5) * 92;
+      g.fillStyle = rng() < 0.6 ? 'rgba(255,255,255,.95)' : 'rgba(255,214,90,.95)';
+      g.beginPath(); g.arc(x, y, 1.4 + rng() * 2.8, 0, 7); g.fill();
+    }
+    g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 3;
+    for (let i = 0; i < 7; i++) {
+      const y = -42 + i * 14;
+      g.beginPath(); g.moveTo(-30, y); g.lineTo(-58 - (i % 3) * 12, y + (i - 3) * 4); g.stroke();
+    }
   }
-  g.fillStyle = 'rgba(15,40,65,.3)'; g.fillRect(-15, -15, 34, 34);
-  g.fillStyle = '#8a5a2b'; g.fillRect(9, -3.5, 84, 7);                     // handle
-  g.fillStyle = '#f2b705'; g.fillRect(-17, -20, 30, 40);                   // head
-  g.strokeStyle = '#a87c00'; g.lineWidth = 2; g.strokeRect(-17, -20, 30, 40);
-  g.strokeStyle = 'rgba(90,60,0,.65)'; g.lineWidth = 1.8;
-  for (let y = -16; y <= 16; y += 5) { g.beginPath(); g.moveTo(-17, y); g.lineTo(13, y); g.stroke(); }
+  g.shadowColor = 'rgba(10,35,60,.45)'; g.shadowBlur = 12; g.shadowOffsetY = 7;
+  const shaft = g.createLinearGradient(0, -7, 0, 7);
+  shaft.addColorStop(0, '#c98d4b'); shaft.addColorStop(0.5, '#8a5a2b'); shaft.addColorStop(1, '#5e3c17');
+  g.fillStyle = shaft; roundRect(g, 16, -6.5, 150, 13, 6); g.fill();       // handle
+  const head = g.createLinearGradient(-32, -38, 22, 38);
+  head.addColorStop(0, '#ffd23e'); head.addColorStop(0.55, '#f2b705'); head.addColorStop(1, '#c78f00');
+  g.fillStyle = head; roundRect(g, -32, -38, 54, 76, 9); g.fill();          // head
+  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+  g.strokeStyle = '#8a6400'; g.lineWidth = 3; roundRect(g, -32, -38, 54, 76, 9); g.stroke();
+  g.strokeStyle = 'rgba(90,60,0,.7)'; g.lineWidth = 2.6;                    // bristles
+  for (let y = -32; y <= 32; y += 8) {
+    g.beginPath(); g.moveTo(-32, y); g.lineTo(22, y); g.stroke();
+  }
+  g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(-28, -34, 46, 9);       // head sheen
   g.restore();
 }
 
 export function drawAim(g, aim, power, spin, team) {
-  const bend = spin * 46;
+  const bend = spin * 96;
   g.save(); g.strokeStyle = 'rgba(255,210,62,.95)'; g.lineWidth = 3.5; g.setLineDash([10, 8]);
   g.beginPath(); g.moveTo(HACK.x + 24, HACK.y);
   g.quadraticCurveTo((HACK.x + aim.x) / 2, (HACK.y + aim.y) / 2 - bend * 0.4, aim.x, aim.y);
@@ -275,9 +369,14 @@ export function drawHud(g, m, turn) {
   g.restore();
 }
 export function drawHint(g, text) {
-  g.save(); g.fillStyle = '#0d2438'; g.fillRect(0, 656, W, 64);
-  g.fillStyle = '#e8f2fa'; g.font = '600 19px system-ui,sans-serif'; g.textAlign = 'center';
-  g.fillText(text, W / 2, 696); g.restore();
+  g.save();
+  g.font = '700 19px system-ui,sans-serif';
+  const w = Math.min(W - 120, g.measureText(text).width + 44);
+  g.fillStyle = 'rgba(10,32,52,.88)'; roundRect(g, 72, 656, w, 42, 21); g.fill();
+  g.strokeStyle = 'rgba(255,210,62,.8)'; g.lineWidth = 2; roundRect(g, 72, 656, w, 42, 21); g.stroke();
+  g.fillStyle = '#e8f2fa'; g.textAlign = 'left';
+  g.fillText(text, 94, 684, w - 40);
+  g.restore();
 }
 // End banner sits bottom-left: the house and its gold-ringed counting
 // stones stay fully visible beside it.

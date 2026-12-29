@@ -27,7 +27,7 @@ export function carveGroove(grooves, stone, throwId = 0) {
 // (src === skipSrc), or the cutter would steer itself in a runaway loop.
 export function grooveSteer(grooves, stone, dt, skipSrc = -1) {
   if (speed(stone) < 24) return 0;
-  let best = null, bestD = 34;
+  let best = null, bestD = 48;
   for (const g of grooves) {
     if (g.src === skipSrc) continue;
     const d = Math.hypot(g.x - stone.x, g.y - stone.y);
@@ -35,19 +35,21 @@ export function grooveSteer(grooves, stone, dt, skipSrc = -1) {
   }
   if (!best) return 0;
   const sp = speed(stone);
-  const pull = GROOVE_STEER * dt * (1 - bestD / 34);
+  const pull = GROOVE_STEER * dt * (1 - bestD / 48);
   stone.vx += (best.dx * sp - stone.vx) * pull;
   stone.vy += (best.dy * sp - stone.vy) * pull;
   stone.vx += best.dx * 6 * dt;           // polished ice: a little extra run
   stone.vy += best.dy * 6 * dt;
-  return 1 - bestD / 30;                  // 0..1, how deep in the groove
+  return 1 - bestD / 48;                  // 0..1, how deep in the groove
 }
 
 export function stepStone(stone, dt, sweeping) {
   const sp = speed(stone);
   if (sp <= 0) { stone.moving = false; return; }
-  // Curl: the turn on the handle bends the stone sideways, more as it slows.
-  const bend = CURL * stone.spin * clamp(120 / (sp + 40), 0.35, 1.6);
+  // Curl: the turn on the handle bends the stone sideways. Lateral
+  // acceleration scales with speed, so the heading turns at a steady
+  // rate all the way down the sheet — a long banana arc, no end hook.
+  const bend = CURL * stone.spin * clamp(sp / 260, 0.3, 1.15);
   stone.vx += (-stone.vy / sp) * bend * dt;
   stone.vy += (stone.vx / sp) * bend * dt;
   const drag = FRICTION * (sweeping ? SWEEP_FRICTION : 1) * dt;

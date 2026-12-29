@@ -24,7 +24,7 @@ const S = {
   spin: 1, mouse: { x: 700, y: 300, down: false }, keys: {},
   brush: { x: 700, y: 300, angle: -0.6, trail: [] },
   sweeping: false, aiTimer: 0, banner: null, hint: '', time: 0, lastResult: null,
-  impact: null, ride: 0, selMode: 0, selSkip: 0,
+  impact: null, ride: 0, selMode: 0, selSkip: 0, ghostTrail: null,
 };
 S.m.phase = 'menu';
 S.hint = 'Pick a mode (1/2/3) and a CPU skip (Q/W/E) — 3 carve charges per end, grooves bend your stones too';
@@ -32,7 +32,7 @@ S.hint = 'Pick a mode (1/2/3) and a CPU skip (Q/W/E) — 3 carve charges per end
 function startMatch(modeIdx, skipIdx, stage = 0) {
   S.selMode = modeIdx; S.selSkip = skipIdx;
   S.m = newMatch(MODES[modeIdx], SKIPS[skipIdx], stage);
-  S.stones = []; S.grooves = []; S.banner = null; S.impact = null; S.lastResult = null;
+  S.stones = []; S.grooves = []; S.banner = null; S.impact = null; S.lastResult = null; S.ghostTrail = null;
   S.m.turn = nextThrower(S.m);
   S.hint = S.m.turn === 'red'
     ? 'Your stone: mouse aims, hold to charge power, release to throw — A/D handle turn'
@@ -159,19 +159,13 @@ function update(dt) {
 function draw() {
   drawSheet(g);
   drawGrooves(g, S.grooves, S.time);
-  // Stones still to throw wait in racks behind the hack.
-  for (const [team, y] of [['red', 598], ['blue', 190]]) {
-    const left = 8 - S.m.thrown[team];
-    for (let i = 0; i < left; i++)
-      drawStone(g, { team, x: 100 + i * 52, y, angle: i * 0.7, dead: false }, false);
-  }
-  if (S.m.phase === 'sliding') drawGhostAndTrail(g, S.thrownStone);
+  if (S.m.phase === 'sliding') drawGhostAndTrail(g, S.thrownStone, S.ghostTrail);
   const counting = (S.m.phase === 'endBreak' || S.m.phase === 'matchEnd') && S.lastResult
     ? S.lastResult.counting : [];
   for (const s of S.stones) drawStone(g, s, counting.includes(s));
   if (S.m.phase === 'aim' && S.m.turn === 'red') drawAim(g, S.aim, S.power, S.spin, 'red');
   if (S.m.phase === 'sliding') drawBrush(g, S.brush, S.sweeping, S.time);
-  if (S.m.phase === 'sliding' && S.ride > 0.25) drawRideTag(g, S.thrownStone);
+  if (S.m.phase === 'sliding' && S.ride > 0.25) drawRideTag(g, S.thrownStone, S.ghostTrail);
   if (S.impact && S.time < S.impact.until) drawImpact(g, S.impact);
   drawHud(g, S.m, S.m.phase === 'aim' || S.m.phase === 'sliding' ? S.m.turn : null);
   drawHint(g, S.hint || 'Mouse aims · hold to charge · release to throw · sweep to carve · A/D turn');
@@ -187,7 +181,7 @@ function toCanvas(e) {
 canvas.addEventListener('mousemove', e => {
   const p = toCanvas(e); S.mouse.x = p.x; S.mouse.y = p.y;
   if (S.m.phase === 'aim' && S.m.turn === 'red')
-    S.aim = { x: clamp(p.x, 300, 1180), y: clamp(p.y, 170, 620) };
+    S.aim = { x: clamp(p.x, 300, 1180), y: clamp(p.y, 170, 680) };
 });
 canvas.addEventListener('mousedown', e => {
   const p = toCanvas(e); S.mouse.x = p.x; S.mouse.y = p.y; S.mouse.down = true;
@@ -264,8 +258,8 @@ function simThrow(team, tx, ty, power, spin, sweepFn = null, stopFn = null) {
     S.time += 1 / 60;
     const sweep = sweepFn ? sweepFn(t) : false;
     if (sweep) {
-      S.brush = { x: t.x + 44, y: t.y - 50, angle: -0.7,
-        trail: [{ x: t.x - 40, y: t.y - 18 }, { x: t.x + 2, y: t.y - 36 }, { x: t.x + 44, y: t.y - 50 }] };
+      S.brush = { x: t.x + 86, y: t.y - 92, angle: -0.7,
+        trail: [{ x: t.x - 86, y: t.y - 6 }, { x: t.x - 10, y: t.y - 48 }, { x: t.x + 86, y: t.y - 92 }] };
     }
     stepSliding(1 / 60, sweep);
     if (stopFn && stopFn(t, i)) return t;      // freeze mid-slide for the shot
@@ -273,6 +267,23 @@ function simThrow(team, tx, ty, power, spin, sweepFn = null, stopFn = null) {
   }
   settleTurn();
   return t;
+}
+// Counterfactual: the identical throw (same release, same sweeping)
+// simulated with no groove in the ice. Its dashed trail ends where the
+// stone really would have stopped — never drawn by hand.
+function ghostSim(team, tx, ty, power, spin, sweepFn = null) {
+  const s = newStone(team, HACK.x + 24, HACK.y);
+  const v = releaseVelocity(HACK, tx, ty, power, spin);
+  s.vx = v.vx; s.vy = v.vy; s.spin = spin; s.moving = true;
+  const trail = [{ x: s.x, y: s.y }];
+  for (let i = 0; i < 1200; i++) {
+    stepStone(s, 1 / 60, sweepFn ? sweepFn(s) : false);
+    if (Math.hypot(s.x - trail[trail.length - 1].x, s.y - trail[trail.length - 1].y) > 9)
+      trail.push({ x: s.x, y: s.y });
+    if (speed(s) <= 4) break;
+  }
+  trail.push({ x: s.x, y: s.y });
+  return trail;
 }
 function setupShot(name) {
   if (name === 'menu') {
@@ -282,21 +293,26 @@ function setupShot(name) {
   } else if (name === 'cover') {
     startMatch(0, 0);
     setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 2 }, { red: 1, blue: 0 }], 'blue');
-    simThrow('red', 960, 270, 58, 1, s => s.x > 430);        // carve the arc (1 charge)
-    simThrow('blue', 820, 475, 60, -1);                      // guard low in front
-    simThrow('red', 900, 520, 62, 1);                        // draw low, no carve
-    simThrow('blue', 988, 394, 72, 1);                       // shot stone on the button
-    simThrow('red', 950, 330, 76, 1, () => true, s => s.x >= 915);  // hero rides groove
-    S.hint = 'Straight throw misses above the house — the groove bends it down onto shot stone';
+    // One groove, one moving stone. Red carves the arc (1 charge) and
+    // the carving stone runs out the back; blue guards low; then the
+    // hero throw — straight, it stops well outside the house (dashed
+    // ghost, simulated) — rides the groove down onto the button while
+    // the broom sweeps and extends the gold behind it (1 more charge).
+    simThrow('red', 988, 442, 58, 1, s => s.x > 300);         // carve the arc
+    simThrow('blue', 820, 560, 60, -1);                       // guard low in front
+    S.ghostTrail = ghostSim('red', 988, 244, 60, 1, s => s.x > 760);
+    simThrow('red', 988, 244, 60, 1, s => s.x > 760,
+      s => Math.hypot(s.x - HOUSE.x, s.y - HOUSE.y) < 17);   // freeze on the button
+    S.hint = 'SWEEP! The groove bends it onto the button';
   } else if (name === 'takeout') {
     startMatch(0, 0);
     setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 1 }, { red: 1, blue: 0 },
                 { red: 0, blue: 2 }, { red: 0, blue: 1 }], 'red');
-    simThrow('blue', 988, 394, 72, 1);                       // blue shot stone
-    simThrow('red', 960, 270, 58, 1, s => s.x > 430);        // carve the arc
-    simThrow('blue', 820, 475, 60, -1);                      // blue guard low
+    simThrow('blue', 988, 418, 72, 1);                       // blue shot stone
+    simThrow('red', 960, 294, 58, 1, s => s.x > 430);        // carve the arc
+    simThrow('blue', 820, 499, 60, -1);                      // blue guard low
     let afterImpact = 0;
-    simThrow('red', 950, 440, 88, 1, () => true,
+    simThrow('red', 988, 418, 88, 1, () => true,
       () => S.impact && ++afterImpact > 50);                 // freeze as blue exits
     S.hint = 'HAMMER TAKEOUT — blue shot stone driven out of the house';
   } else if (name === 'end') {
@@ -307,9 +323,9 @@ function setupShot(name) {
     // Final end, all 16 stones thrown: CPU calls its own shots, red
     // answers with draws, guards and take-outs, carving on 3 throws.
     const redShots = [
-      [988, 420, 72, 1, false], [960, 270, 58, 1, true], [900, 475, 64, -1, false],
-      [988, 394, 86, 1, true], [1010, 440, 71, -1, false], [950, 330, 76, -1, true],
-      [988, 394, 88, -1, false], [988, 394, 72, 1, false],
+      [988, 444, 72, 1, false], [960, 294, 58, 1, true], [900, 499, 64, -1, false],
+      [988, 418, 86, 1, true], [1010, 464, 71, -1, false], [950, 354, 76, -1, true],
+      [988, 418, 88, -1, false], [988, 418, 72, 1, false],
     ];
     for (let i = 0; i < 8; i++) {
       const call = cpuCall(S.m, S.stones, rng);
