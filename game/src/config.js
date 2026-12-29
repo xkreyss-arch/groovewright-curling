@@ -13,7 +13,11 @@ export const FRICTION = 52;            // px/s^2 of ice drag on a sliding stone
 export const SWEEP_FRICTION = 0.52;    // sweeping cuts drag to about half
 export const CURL = 24;               // sideways bend from the turn on the handle
 export const CARVE_CHARGES = 3;        // carving throws per team per end: the price of a groove
-export const GROOVE_STEER = 9;       // how hard a carved groove bends a stone
+export const GROOVE_STEER = 7;       // how hard a carved groove bends a stone
+export const GROOVE_RADIUS = 34;     // px from groove centreline where its force acts;
+                                     // the gold ribbon is drawn exactly this wide, so
+                                     // what you see is the area that bends you
+export const GROOVE_CENTER = 2.4;    // channel pull back onto the centreline (1/s)
 export const TEAMS = {
   red:  { name: 'RED',  main: '#d92b2b', dark: '#8f1414', light: '#ff7a6b', label: 'YOU' },
   blue: { name: 'BLUE', main: '#2456d6', dark: '#122f7d', light: '#7ea2ff', label: 'CPU' },

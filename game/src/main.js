@@ -43,7 +43,7 @@ function throwStone(team, tx, ty, power, spin) {
   const s = newStone(team, HACK.x + 24, HACK.y);
   const v = releaseVelocity(HACK, tx, ty, power, spin);
   s.vx = v.vx; s.vy = v.vy; s.spin = spin; s.moving = true; s.touched = false;
-  s.throwId = ++S.throwSeq; s.carveActive = false; s.impacted = false;
+  s.throwId = ++S.throwSeq; s.carveActive = false; s.impacted = false; s.grooveEntry = null;
   s.release = { x: s.x, y: s.y, vx: v.vx, vy: v.vy }; s.trail = [{ x: s.x, y: s.y }];
   S.stones.push(s); S.thrownStone = s; S.ride = 0;
   S.m.thrown[team]++; S.m.phase = 'sliding';
@@ -63,7 +63,12 @@ function stepSliding(dt, sweeping) {
     // Every stone rides every older groove, own team included. Only the
     // fresh track under the carving stone itself is skipped.
     const ride = grooveSteer(S.grooves, s, dt, s === t ? t.throwId : -1);
-    if (s === t) S.ride = ride;
+    if (s === t) {
+      S.ride = ride;
+      // First frame the groove's force acts = the entry point, pinned
+      // by the ride label so cause and effect share one spot.
+      if (ride > 0 && !s.grooveEntry) s.grooveEntry = { x: s.x, y: s.y };
+    }
     stepStone(s, dt, sweeping && s === t);
     if (sweeping && s === t && speed(s) > 40) {
       if (!s.carveActive && spendCharge(S.m, s.team)) s.carveActive = true;
@@ -258,8 +263,10 @@ function simThrow(team, tx, ty, power, spin, sweepFn = null, stopFn = null) {
     S.time += 1 / 60;
     const sweep = sweepFn ? sweepFn(t) : false;
     if (sweep) {
-      S.brush = { x: t.x + 86, y: t.y - 92, angle: -0.7,
-        trail: [{ x: t.x - 86, y: t.y - 6 }, { x: t.x - 10, y: t.y - 48 }, { x: t.x + 86, y: t.y - 92 }] };
+      // Broom sweeps below-behind the stone: in action, never covering
+      // the stone or the button it is riding toward.
+      S.brush = { x: t.x - 64, y: t.y + 74, angle: -0.7,
+        trail: [{ x: t.x - 150, y: t.y + 30 }, { x: t.x - 104, y: t.y + 58 }, { x: t.x - 64, y: t.y + 74 }] };
     }
     stepSliding(1 / 60, sweep);
     if (stopFn && stopFn(t, i)) return t;      // freeze mid-slide for the shot
@@ -293,17 +300,22 @@ function setupShot(name) {
   } else if (name === 'cover') {
     startMatch(0, 0);
     setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 2 }, { red: 1, blue: 0 }], 'blue');
-    // One groove, one moving stone. Red carves the arc (1 charge) and
-    // the carving stone runs out the back; blue guards low; then the
-    // hero throw — straight, it stops well outside the house (dashed
-    // ghost, simulated) — rides the groove down onto the button while
-    // the broom sweeps and extends the gold behind it (1 more charge).
-    simThrow('red', 988, 442, 58, 1, s => s.x > 300);         // carve the arc
-    simThrow('blue', 820, 560, 60, -1);                       // guard low in front
-    S.ghostTrail = ghostSim('red', 988, 244, 60, 1, s => s.x > 760);
-    simThrow('red', 988, 244, 60, 1, s => s.x > 760,
+    // A real mid-end position: red carves the gold arc (1 charge) and
+    // stops in the house; blue guards low; red guards low; blue's draw
+    // rides red's groove into the house (the price); then the hero
+    // throw enters the groove early, rides the rail onto the button
+    // while the broom sweeps beside it (1 more charge). Without the
+    // groove the identical throw curls away and misses (dashed ghost,
+    // simulated). Stones on the sheet: red 3, blue 2 — stones-left
+    // HUD reads red 5, blue 6, exactly as thrown.
+    simThrow('red', 988, 400, 58, 1, s => s.x > 340);         // carve the arc
+    simThrow('blue', 820, 575, 58, -1);                       // blue guard low
+    simThrow('red', 905, 545, 62, -1);                        // red guard low
+    simThrow('blue', 988, 260, 70, 1);                        // blue rides the groove in
+    S.ghostTrail = ghostSim('red', 988, 290, 56, 1, s => s.x > 700);
+    simThrow('red', 988, 290, 56, 1, s => s.x > 700,
       s => Math.hypot(s.x - HOUSE.x, s.y - HOUSE.y) < 17);   // freeze on the button
-    S.hint = 'SWEEP! The groove bends it onto the button';
+    S.hint = 'SWEEP! It rides the gold groove onto the button';
   } else if (name === 'takeout') {
     startMatch(0, 0);
     setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 1 }, { red: 1, blue: 0 },

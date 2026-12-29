@@ -3,22 +3,28 @@
 // groove bends the carving team's own later stones, not just the CPU's.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUSE, HACK, CARVE_CHARGES, makeRng } from './config.js';
+import { HOUSE, HACK, CARVE_CHARGES, GROOVE_RADIUS, makeRng } from './config.js';
 import { newStone, stepStone, collideStones, cullStones, anyMoving, carveGroove, grooveSteer, speed } from './physics.js';
 import { newMatch, nextThrower, finishEnd, scoreEnd, cpuCall, releaseVelocity, spendCharge, canCarve, stonesLeft, MODES, SKIPS } from './rules.js';
 
 let seq = 0;
 // Throw one stone through the same physics the game loop uses.
-function sim(stones, grooves, team, tx, ty, power, spin, sweepFn = null) {
+function sim(stones, grooves, team, tx, ty, power, spin, sweepFn = null, probe = null) {
   const id = ++seq, s = newStone(team, HACK.x + 24, HACK.y);
   const v = releaseVelocity(HACK, tx, ty, power, spin);
   s.vx = v.vx; s.vy = v.vy; s.spin = spin; s.moving = true; s.touched = false;
   stones.push(s);
+  const preGroove = grooves.slice();
   for (let i = 0; i < 1200; i++) {
     const dt = 1 / 60, sweep = sweepFn ? sweepFn(s) : false;
     for (const st of stones) {
       if (st.dead) continue;
-      grooveSteer(grooves, st, dt, st === s ? id : -1);
+      const ride = grooveSteer(grooves, st, dt, st === s ? id : -1);
+      if (probe && st === s) {
+        let dPre = 1e9;
+        for (const g of preGroove) dPre = Math.min(dPre, Math.hypot(g.x - s.x, g.y - s.y));
+        probe.push({ i, x: s.x, y: s.y, ride, dPre });
+      }
       stepStone(st, dt, sweep && st === s);
       if (sweep && st === s && speed(st) > 40) carveGroove(grooves, st, id);
     }
@@ -100,19 +106,37 @@ test('hammer, throw order, stones left and scoring stay consistent', () => {
   assert.deepEqual(m2.endScores, [{ red: 2, blue: 0 }]);
 });
 
-test('cover throw: groove bends it onto the button, straight misses by a house radius', () => {
+test('cover throw: stone enters the groove early, rides the rail onto the button', () => {
   // Exact cover scenario from main.js setupShot('cover'), run to rest.
   const st = [], gr = [];
-  sim(st, gr, 'red', 988, 442, 58, 1, s => s.x > 300);        // carve the arc
-  sim(st, gr, 'blue', 820, 560, 60, -1);                      // guard low
-  const hero = sim(st, gr, 'red', 988, 244, 60, 1, s => s.x > 760);
-  const ghost = sim([], [], 'red', 988, 244, 60, 1, s => s.x > 760);  // no groove
+  sim(st, gr, 'red', 988, 400, 58, 1, s => s.x > 340);        // carve the arc
+  sim(st, gr, 'blue', 820, 575, 58, -1);                      // blue guard low
+  sim(st, gr, 'red', 905, 545, 62, -1);                       // red guard low
+  sim(st, gr, 'blue', 988, 260, 70, 1);                       // blue rides groove in
+  const probe = [];
+  const hero = sim(st, gr, 'red', 988, 290, 56, 1, s => s.x > 700, probe);
+  const ghost = sim([], [], 'red', 988, 290, 56, 1, s => s.x > 700);  // without groove
   const dHero = Math.hypot(hero.x - HOUSE.x, hero.y - HOUSE.y);
   const dGhost = Math.hypot(ghost.x - HOUSE.x, ghost.y - HOUSE.y);
   const gap = Math.hypot(hero.x - ghost.x, hero.y - ghost.y);
-  console.log(`cover bend: hero (${hero.x.toFixed(0)},${hero.y.toFixed(0)}) dButton=${dHero.toFixed(1)} ` +
-    `ghost (${ghost.x.toFixed(0)},${ghost.y.toFixed(0)}) dButton=${dGhost.toFixed(1)} gap=${gap.toFixed(1)} houseR=${HOUSE.r12}`);
+  // Cause and effect, measured: the stone must ENTER the drawn groove
+  // (centre within GROOVE_RADIUS of the centreline) early, then stay
+  // on the rail — centre within 20px — for almost the whole ride.
+  const entry = probe.find(p => p.dPre <= GROOVE_RADIUS);
+  const after = entry ? probe.slice(entry.i) : [];
+  const rideFrac = after.length ? after.filter(p => p.dPre <= 20).length / after.length : 0;
+  const maxAfter = after.length ? Math.max(...after.map(p => p.dPre)) : 999;
+  const live = st.filter(s => !s.dead);
+  console.log(`cover ride: hero (${hero.x.toFixed(0)},${hero.y.toFixed(0)}) dButton=${dHero.toFixed(1)} ` +
+    `ghost (${ghost.x.toFixed(0)},${ghost.y.toFixed(0)}) dButton=${dGhost.toFixed(1)} gap=${gap.toFixed(1)} ` +
+    `entry=(${entry?.x.toFixed(0)},${entry?.y.toFixed(0)}) rideFrac=${rideFrac.toFixed(2)} maxAfter=${maxAfter.toFixed(0)} ` +
+    `live red=${live.filter(s => s.team === 'red').length} blue=${live.filter(s => s.team === 'blue').length}`);
   assert.ok(dHero <= HOUSE.button, `hero ends on the button (${dHero.toFixed(0)}px)`);
-  assert.ok(dGhost > HOUSE.r12, `straight throw ends outside the house (${dGhost.toFixed(0)}px)`);
+  assert.ok(dGhost > HOUSE.r12, `without groove it ends outside the house (${dGhost.toFixed(0)}px)`);
   assert.ok(gap >= HOUSE.r12, `endpoint gap ${gap.toFixed(0)}px >= house radius ${HOUSE.r12}px`);
+  assert.ok(entry && entry.x < 450, `stone enters the groove early (x=${entry?.x.toFixed(0)})`);
+  assert.ok(rideFrac > 0.9, `stone rides the rail centreline (${(rideFrac * 100).toFixed(0)}% of frames within 20px)`);
+  assert.ok(maxAfter <= GROOVE_RADIUS, `stone never leaves the drawn groove after entry (max ${maxAfter.toFixed(0)}px)`);
+  assert.equal(live.filter(s => s.team === 'red').length, 3);
+  assert.equal(live.filter(s => s.team === 'blue').length, 2);
 });

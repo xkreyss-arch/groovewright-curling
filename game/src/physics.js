@@ -1,7 +1,7 @@
 // Stone physics: ice friction, handle curl, stone-on-stone take-outs,
 // and the GROOVEWRIGHT rule — a gold groove carved by sweeping bends
 // every later stone that crosses it toward the groove's own direction.
-import { SHEET, STONE_R, FRICTION, SWEEP_FRICTION, CURL, GROOVE_STEER, HOG_X, BACK_X, clamp } from './config.js';
+import { SHEET, STONE_R, FRICTION, SWEEP_FRICTION, CURL, GROOVE_STEER, GROOVE_RADIUS, GROOVE_CENTER, HOG_X, BACK_X, clamp } from './config.js';
 
 export function newStone(team, x, y) {
   return { team, x, y, vx: 0, vy: 0, spin: 1, moving: false, dead: false, swept: false, angle: 0 };
@@ -27,7 +27,7 @@ export function carveGroove(grooves, stone, throwId = 0) {
 // (src === skipSrc), or the cutter would steer itself in a runaway loop.
 export function grooveSteer(grooves, stone, dt, skipSrc = -1) {
   if (speed(stone) < 24) return 0;
-  let best = null, bestD = 48;
+  let best = null, bestD = GROOVE_RADIUS;
   for (const g of grooves) {
     if (g.src === skipSrc) continue;
     const d = Math.hypot(g.x - stone.x, g.y - stone.y);
@@ -35,12 +35,22 @@ export function grooveSteer(grooves, stone, dt, skipSrc = -1) {
   }
   if (!best) return 0;
   const sp = speed(stone);
-  const pull = GROOVE_STEER * dt * (1 - bestD / 48);
-  stone.vx += (best.dx * sp - stone.vx) * pull;
-  stone.vy += (best.dy * sp - stone.vy) * pull;
+  // The groove is a channel, not a magnet at a distance: inside its
+  // drawn width it both turns the stone along the groove direction
+  // AND pulls it back onto the centreline, so a stone that enters
+  // visibly rides the gold rail instead of floating beside it.
+  const ox = best.x - stone.x, oy = best.y - stone.y;
+  const along = ox * best.dx + oy * best.dy;
+  const latX = ox - best.dx * along, latY = oy - best.dy * along;
+  const depth = 1 - bestD / GROOVE_RADIUS;
+  const pull = GROOVE_STEER * dt * (0.35 + 0.65 * depth);
+  const wantVx = best.dx * sp + latX * GROOVE_CENTER;
+  const wantVy = best.dy * sp + latY * GROOVE_CENTER;
+  stone.vx += (wantVx - stone.vx) * pull;
+  stone.vy += (wantVy - stone.vy) * pull;
   stone.vx += best.dx * 6 * dt;           // polished ice: a little extra run
   stone.vy += best.dy * 6 * dt;
-  return 1 - bestD / 48;                  // 0..1, how deep in the groove
+  return depth;                           // 0..1, how deep in the groove
 }
 
 export function stepStone(stone, dt, sweeping) {

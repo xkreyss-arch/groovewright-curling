@@ -1,7 +1,7 @@
 // Rendering: pebbled ice sheet from above, painted house, big glossy
 // granite stones, the glowing gold groove ribbon, brush, aim line, the
 // dashed straight-throw ghost, scoreboard, menu and banners.
-import { W, H, SHEET, HOUSE, HACK, HOG_X, BACK_X, STONE_R, TEAMS, CARVE_CHARGES, makeRng, clamp } from './config.js';
+import { W, H, SHEET, HOUSE, HACK, HOG_X, BACK_X, STONE_R, TEAMS, CARVE_CHARGES, GROOVE_RADIUS, makeRng, clamp } from './config.js';
 import { stonesLeft, MODES, SKIPS } from './rules.js';
 
 let iceCache = null;
@@ -75,12 +75,14 @@ export function drawSheet(g) {
   g.fillText('HOUSE', HOUSE.x, SHEET.y + 24);
 }
 
-// The groove: a molten-gold ribbon with chevrons pointing the way it
-// will bend the next stone — yours included.
+// The groove: a molten-gold rail with chevrons pointing the way it
+// will bend the next stone — yours included. Its outer band is drawn
+// exactly GROOVE_RADIUS*2 wide: the gold you see IS the area whose
+// force acts, no invisible bending outside the ribbon.
 export function drawGrooves(g, grooves, t) {
   if (grooves.length < 2) return;
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const [w, style] of [[26, 'rgba(255,170,20,.22)'], [15, 'rgba(255,190,40,.50)'], [7, 'rgba(255,225,120,.98)']]) {
+  for (const [w, style] of [[GROOVE_RADIUS * 2, 'rgba(255,170,20,.30)'], [46, 'rgba(255,190,40,.55)'], [24, 'rgba(255,214,80,.95)'], [8, 'rgba(255,240,170,.98)']]) {
     g.strokeStyle = style; g.lineWidth = w; g.beginPath();
     let pen = false;
     for (let i = 0; i < grooves.length; i++) {
@@ -123,7 +125,7 @@ export function drawGhostAndTrail(g, stone, ghostTrail) {
     const lx = clamp(e.x, 250, 1080), ly = clamp(e.y - 34, 185, 620);
     g.fillStyle = 'rgba(240,248,255,.92)'; roundRect(g, lx - 112, ly - 23, 224, 32, 9); g.fill();
     g.strokeStyle = 'rgba(18,45,75,.5)'; g.lineWidth = 1.5; roundRect(g, lx - 112, ly - 23, 224, 32, 9); g.stroke();
-    g.fillStyle = '#12304e'; g.fillText('straight throw misses', lx, ly);
+    g.fillStyle = '#12304e'; g.fillText('without groove: misses', lx, ly);
   }
   if (stone.trail && stone.trail.length > 1) {
     for (const [w, style] of [[11, 'rgba(255,255,255,.9)'], [6, 'rgba(217,43,43,.98)']]) {
@@ -134,12 +136,13 @@ export function drawGhostAndTrail(g, stone, ghostTrail) {
   }
   g.restore();
 }
-// Label pinned at the bend: the trail point farthest from the ghost
-// path — where the groove visibly takes the stone away from straight.
+// Label pinned exactly at the groove entry point — the first frame
+// the groove's force acted on this stone. Cause and effect, one spot.
 export function drawRideTag(g, stone, ghostTrail) {
   if (!stone || !stone.trail || stone.trail.length < 3) return;
-  let bend = stone.trail[Math.floor(stone.trail.length / 2)], best = -1;
-  if (ghostTrail && ghostTrail.length) {
+  let bend = stone.grooveEntry || stone.trail[Math.floor(stone.trail.length / 2)];
+  if (!stone.grooveEntry && ghostTrail && ghostTrail.length) {
+    let best = -1;
     const mid = stone.trail.slice(Math.floor(stone.trail.length * 0.15), Math.ceil(stone.trail.length * 0.82));
     for (const p of mid) {
       let d = 1e9;
@@ -156,7 +159,7 @@ export function drawRideTag(g, stone, ghostTrail) {
   g.font = '900 20px system-ui,sans-serif';
   g.fillStyle = '#ffd23e'; roundRect(g, x - 112, y - 24, 224, 36, 10); g.fill();
   g.strokeStyle = '#8a5a00'; roundRect(g, x - 112, y - 24, 224, 36, 10); g.stroke();
-  g.fillStyle = '#3a2700'; g.fillText('GROOVE BENDS IT \u21b7', x, y);
+  g.fillStyle = '#3a2700'; g.fillText('RIDES THE GROOVE \u21b7', x, y);
   g.restore();
 }
 export function drawImpact(g, impact) {
@@ -231,14 +234,15 @@ export function drawBrush(g, brush, carving, t) {
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
   if (brush.trail && brush.trail.length > 1) {
     // Scrubbed-ice strokes: layered bright bands behind the head.
-    for (const [w, style, off] of [[34, 'rgba(255,255,255,.30)', 0], [20, 'rgba(255,255,255,.5)', 0],
-                                   [7, 'rgba(255,255,255,.85)', -9], [7, 'rgba(255,255,255,.85)', 9]]) {
+    for (const [w, style, off] of [[18, 'rgba(255,255,255,.30)', 0], [11, 'rgba(255,255,255,.5)', 0],
+                                   [4, 'rgba(255,255,255,.85)', -5], [4, 'rgba(255,255,255,.85)', 5]]) {
       g.strokeStyle = style; g.lineWidth = w; g.beginPath();
       brush.trail.forEach((p, i) => i ? g.lineTo(p.x, p.y + off) : g.moveTo(p.x, p.y + off));
       g.stroke();
     }
   }
   g.translate(brush.x, brush.y); g.rotate(brush.angle || -0.6);
+  g.scale(0.55, 0.55);   // broom at half size: action visible, stone/button clear
   if (carving) {
     // Motion streaks + ice shavings spraying off the bristles.
     g.strokeStyle = 'rgba(255,205,60,.9)'; g.lineWidth = 4;
