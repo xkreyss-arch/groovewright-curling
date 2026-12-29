@@ -1,6 +1,6 @@
 // GROOVEWRIGHT CURLING — game loop, input, sweeping and shot direction.
 // Aim with the mouse, hold to charge power, release to throw. While your
-// stone slides, sweep beside it (hold mouse / SPACE, scrub the brush):
+// stone slides, sweep ahead of it (hold mouse / SPACE, scrub the brush):
 // sweeping keeps its speed AND carves a gold groove into the ice. Every
 // later stone crossing that groove bends along it — your own stones
 // included. Carving is rationed: 3 charges per team per end, shown in
@@ -49,7 +49,7 @@ function throwStone(team, tx, ty, power, spin) {
   S.m.thrown[team]++; S.m.phase = 'sliding';
   S.hint = team === 'red'
     ? (canCarve(S.m, 'red')
-        ? 'SWEEP! Hold mouse / SPACE beside the stone — carve a gold groove (uses 1 charge)'
+        ? 'SWEEP! Hold mouse / SPACE ahead of the stone — carve a gold groove (uses 1 charge)'
         : 'No carve charges left this end — sweeping saves speed but cuts no groove')
     : `${S.m.skip.name} stone sliding — it rides any groove it crosses, yours too`;
 }
@@ -130,6 +130,23 @@ function afterMatch() {
   if (advance) startMatch(2, S.m.stage + 1, S.m.stage + 1);
   else { S.m.phase = 'menu'; S.banner = null; S.hint = 'Pick a mode (1/2/3) and a CPU skip (Q/W/E) — 3 carve charges per end'; }
 }
+// Broom placement while sweeping: squarely AHEAD of the sliding stone,
+// in its direction of travel (64px ahead, 34px to one side) — never
+// behind or below it. Both sides are tried; the winner is the one
+// whose nearest obstacle (the button or any other live stone) is
+// farthest away, so the brush head never covers a stone or the button.
+function placeBrushAhead(t) {
+  const sp = speed(t) || 1, dx = t.vx / sp, dy = t.vy / sp, px = -dy, py = dx;
+  let best = null;
+  for (const side of [1, -1]) {
+    const x = t.x + dx * 64 + px * side * 34, y = t.y + dy * 64 + py * side * 34;
+    let d = Math.hypot(x - HOUSE.x, y - HOUSE.y);
+    for (const s of S.stones)
+      if (s !== t && !s.dead) d = Math.min(d, Math.hypot(x - s.x, y - s.y));
+    if (!best || d > best.d) best = { x, y, d, dx, dy, px, py, side };
+  }
+  return best;
+}
 function update(dt) {
   S.time += dt;
   const m = S.m;
@@ -148,18 +165,22 @@ function update(dt) {
   }
   S.brush.x += (S.mouse.x - S.brush.x) * Math.min(1, dt * 14);
   S.brush.y += (S.mouse.y - S.brush.y) * Math.min(1, dt * 14);
-  S.brush.trail.push({ x: S.brush.x, y: S.brush.y });
-  if (S.brush.trail.length > 14) S.brush.trail.shift();
   if (m.phase === 'sliding') {
     const t = S.thrownStone;
     const nearBrush = t && Math.hypot(S.brush.x - t.x, S.brush.y - t.y) < 130;
     const playerSweeps = t && t.team === 'red' && (S.mouse.down || S.keys[' ']) && nearBrush;
     const cpuSweeps = t && t.team === 'blue' && speed(t) > 60 && t.x < HOUSE.x - 60;
-    if (cpuSweeps) { S.brush.x = t.x + 40; S.brush.y = t.y - 46; S.brush.angle = -0.5 + Math.sin(S.time * 16) * 0.35; }
+    if (cpuSweeps) {   // CPU broom rides ahead of its stone, same rule
+      const b = placeBrushAhead(t);
+      S.brush.x = b.x; S.brush.y = b.y;
+      S.brush.angle = -0.58 + Math.sin(S.time * 16) * 0.3;
+    }
     if (playerSweeps) S.brush.angle = -0.6 + Math.sin(S.time * 18) * 0.4;
     stepSliding(dt, !!(playerSweeps || cpuSweeps));
     if (!anyMoving(S.stones)) settleTurn();
   }
+  S.brush.trail.push({ x: S.brush.x, y: S.brush.y });
+  if (S.brush.trail.length > 14) S.brush.trail.shift();
 }
 function draw() {
   drawSheet(g);
@@ -263,10 +284,19 @@ function simThrow(team, tx, ty, power, spin, sweepFn = null, stopFn = null) {
     S.time += 1 / 60;
     const sweep = sweepFn ? sweepFn(t) : false;
     if (sweep) {
-      // Broom sweeps below-behind the stone: in action, never covering
-      // the stone or the button it is riding toward.
-      S.brush = { x: t.x - 64, y: t.y + 74, angle: -0.7,
-        trail: [{ x: t.x - 150, y: t.y + 30 }, { x: t.x - 104, y: t.y + 58 }, { x: t.x - 64, y: t.y + 74 }] };
+      // Broom sweeps AHEAD of the stone in its direction of travel,
+      // on whichever side keeps it clearest of the button and every
+      // other live stone (placeBrushAhead). The scrub trail runs from
+      // the brush head back toward the stone with a lateral scrub
+      // offset toward the chosen side, so trail + shavings read as
+      // action without covering the stone or the button.
+      const b = placeBrushAhead(t);
+      const scrub = [0, 6, 10, 6];
+      S.brush = { x: b.x, y: b.y, angle: -0.58,
+        trail: scrub.map((off, i) => ({
+          x: b.x - b.dx * i * 24 + b.px * b.side * off,
+          y: b.y - b.dy * i * 24 + b.py * b.side * off,
+        })) };
     }
     stepSliding(1 / 60, sweep);
     if (stopFn && stopFn(t, i)) return t;      // freeze mid-slide for the shot
@@ -304,7 +334,7 @@ function setupShot(name) {
     // stops in the house; blue guards low; red guards low; blue's draw
     // rides red's groove into the house (the price); then the hero
     // throw enters the groove early, rides the rail onto the button
-    // while the broom sweeps beside it (1 more charge). Without the
+    // while the broom sweeps ahead of it (1 more charge). Without the
     // groove the identical throw curls away and misses (dashed ghost,
     // simulated). Stones on the sheet: red 3, blue 2 — stones-left
     // HUD reads red 5, blue 6, exactly as thrown.

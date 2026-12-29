@@ -367,7 +367,7 @@ export function drawHud(g, m, turn) {
   g.font = '700 14px system-ui,sans-serif'; g.fillStyle = '#bcd6ea';
   g.fillText(`${m.mode.name} · CPU SKIP ${m.skip.name} (${m.skip.style})`, 1246, 72);
   g.font = '700 13px system-ui,sans-serif'; g.fillStyle = '#8fb3cc';
-  g.fillText('STONES LEFT  RED | BLUE', 1246, 98);
+  g.fillText(`STONES LEFT  RED ${stonesLeft(m, 'red')} | BLUE ${stonesLeft(m, 'blue')}`, 1246, 98);
   pips(g, 938, 117, 'red', stonesLeft(m, 'red'), 8);
   pips(g, 1124, 117, 'blue', stonesLeft(m, 'blue'), 8);
   g.restore();

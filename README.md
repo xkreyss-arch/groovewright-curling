@@ -1,12 +1,16 @@
 # GROOVEWRIGHT — 8 ends, 16 stones/end, 3 modes, 3 CPU skips: sweep-carve gold grooves (3 charges/end) that bend later stones
 
+[![make.fun bounty](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/c/best-curling-game-20261228-2125)
+[![rank](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/rank.svg)](https://make.fun/c/best-curling-game-20261228-2125)
+[![reward](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/reward.svg)](https://make.fun/c/best-curling-game-20261228-2125)
+
 A complete top-down curling game for desktop Chrome. 8 ends, 8 stones
 per team per end (16 stones an end), hammer throws last, big granite
 stones readable at thumbnail size, per-end score strip, stones-left and
 carving-charge pips always on the scoreboard.
 
 The twist, and its price: sweeping does more than keep a stone's speed.
-While you sweep beside your sliding stone, the brush **carves a glowing
+While you sweep ahead of your sliding stone, the brush **carves a glowing
 gold groove** into the ice along its path. Every later stone that
 crosses that groove is steered along it — **your own stones included**,
 so a groove cut for your hammer stone can also bend it into trouble.
@@ -30,7 +34,7 @@ guard wall walls the house.
 Serve `game/` with any static server and open `index.html` (no network,
 no build step). Mouse aims, hold mouse/SPACE to charge power, release
 to throw. While your stone slides, hold mouse/SPACE and scrub the brush
-beside it to sweep and carve. `A`/`D` sets the handle turn, arrow keys
+ahead of it to sweep and carve. `A`/`D` sets the handle turn, arrow keys
 fine-aim, `M` menu, `R` restart. Stones stopping short of the hog line
 are removed; only the closest team's stones to the button score each
 end, ringed gold on the end banner (which never covers the house).

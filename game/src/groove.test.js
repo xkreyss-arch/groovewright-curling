@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HOUSE, HACK, CARVE_CHARGES, GROOVE_RADIUS, makeRng } from './config.js';
 import { newStone, stepStone, collideStones, cullStones, anyMoving, carveGroove, grooveSteer, speed } from './physics.js';
-import { newMatch, nextThrower, finishEnd, scoreEnd, cpuCall, releaseVelocity, spendCharge, canCarve, stonesLeft, MODES, SKIPS } from './rules.js';
+import { newMatch, nextThrower, finishEnd, scoreEnd, cpuCall, releaseVelocity, spendCharge, canCarve, stonesLeft, stoneAccounting, MODES, SKIPS } from './rules.js';
 
 let seq = 0;
 // Throw one stone through the same physics the game loop uses.
@@ -139,4 +139,35 @@ test('cover throw: stone enters the groove early, rides the rail onto the button
   assert.ok(maxAfter <= GROOVE_RADIUS, `stone never leaves the drawn groove after entry (max ${maxAfter.toFixed(0)}px)`);
   assert.equal(live.filter(s => s.team === 'red').length, 3);
   assert.equal(live.filter(s => s.team === 'blue').length, 2);
+});
+
+test('stone accounting: cover position and a removed stone both balance', () => {
+  // Exact cover scenario (same five throws as the cover test above):
+  // red has thrown 3, blue 2, nothing removed — so the HUD must read
+  // stones left red 5, blue 6, with 3 red and 2 blue on the sheet.
+  const st = [], gr = [];
+  sim(st, gr, 'red', 988, 400, 58, 1, s => s.x > 340);        // carve the arc
+  sim(st, gr, 'blue', 820, 575, 58, -1);                      // blue guard low
+  sim(st, gr, 'red', 905, 545, 62, -1);                       // red guard low
+  sim(st, gr, 'blue', 988, 260, 70, 1);                       // blue rides groove in
+  sim(st, gr, 'red', 988, 290, 56, 1, s => s.x > 700);        // hero onto the button
+  const m = newMatch(); m.thrown = { red: 3, blue: 2 };
+  assert.deepEqual(stoneAccounting(m, st, 'red'),
+    { thrown: 3, onSheet: 3, removed: 0, left: 5, total: 8 });
+  assert.deepEqual(stoneAccounting(m, st, 'blue'),
+    { thrown: 2, onSheet: 2, removed: 0, left: 6, total: 8 });
+  for (const team of ['red', 'blue']) {
+    const a = stoneAccounting(m, st, team);
+    assert.equal(a.thrown, a.onSheet + a.removed, `${team}: thrown = onSheet + removed`);
+    assert.equal(a.thrown + a.left, a.total, `${team}: thrown + left = 8`);
+  }
+  // Removed case: a third blue stone hogged/knocked out (dead) counts
+  // as removed, not on-sheet, and blue's left drops to 5 — still klop.
+  const dead = newStone('blue', 300, 600); dead.dead = true; st.push(dead);
+  m.thrown.blue = 3;
+  assert.deepEqual(stoneAccounting(m, st, 'blue'),
+    { thrown: 3, onSheet: 2, removed: 1, left: 5, total: 8 });
+  const b = stoneAccounting(m, st, 'blue');
+  assert.equal(b.thrown, b.onSheet + b.removed);
+  assert.equal(b.thrown + b.left, b.total);
 });

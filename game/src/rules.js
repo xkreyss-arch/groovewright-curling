@@ -45,6 +45,19 @@ export function nextThrower(m) {
   return total % 2 === 0 ? first : m.hammer;
 }
 export const stonesLeft = (m, t) => STONES_PER_TEAM - m.thrown[t];
+// Full stone accounting for one team, read straight from match state:
+// every thrown stone is either still on the sheet or removed (hogged /
+// knocked out), and thrown + left always totals STONES_PER_TEAM. The
+// HUD prints `left` numerically so the count is never pip-counting.
+export function stoneAccounting(m, stones, team) {
+  return {
+    thrown: m.thrown[team],
+    onSheet: stones.filter(s => s.team === team && !s.dead).length,
+    removed: stones.filter(s => s.team === team && s.dead).length,
+    left: stonesLeft(m, team),
+    total: STONES_PER_TEAM,
+  };
+}
 export const inHouse = s => !s.dead && dist(s, HOUSE) <= HOUSE.r12 + STONE_R;
 
 // Only one team scores an end: one point per stone closer to the button
