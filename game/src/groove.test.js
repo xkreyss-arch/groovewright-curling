@@ -9,8 +9,9 @@ import { newMatch, nextThrower, finishEnd, scoreEnd, cpuCall, releaseVelocity, s
 
 let seq = 0;
 // Throw one stone through the same physics the game loop uses.
-function sim(stones, grooves, team, tx, ty, power, spin, sweepFn = null, probe = null, stopFn = null) {
+function sim(stones, grooves, team, tx, ty, power, spin, sweepFn = null, probe = null, stopFn = null, match = null) {
   const id = ++seq, s = newStone(team, HACK.x + 24, HACK.y);
+  s.carveActive = false;
   const v = releaseVelocity(HACK, tx, ty, power, spin);
   s.vx = v.vx; s.vy = v.vy; s.spin = spin; s.moving = true; s.touched = false;
   stones.push(s);
@@ -29,7 +30,12 @@ function sim(stones, grooves, team, tx, ty, power, spin, sweepFn = null, probe =
         probe.push({ i, x: s.x, y: s.y, ride, dPre, team });
       }
       stepStone(st, dt, sweep && st === s);
-      if (sweep && st === s && speed(st) > 40) carveGroove(grooves, st, id);
+      if (sweep && st === s && speed(st) > 40) {
+        // With a match attached, carving spends a charge exactly as
+        // stepSliding does; without one, the old scenarios carve free.
+        if (!match || s.carveActive || (s.carveActive = spendCharge(match, team)))
+          carveGroove(grooves, st, id);
+      }
     }
     if (collideStones(stones) > 0) for (const st of stones) if (speed(st) > 4) st.touched = true;
     if (stopFn && stopFn(s, i)) return s;      // freeze mid-slide, as the shot does
@@ -293,4 +299,91 @@ test('shot 03 takeout: blue knocked out of the house, red takes its place, count
   assert.equal(m.charges.red, 0, 'red carve charges spent 3/3');
   assert.equal(m.charges.blue, 3, 'blue carve charges untouched 3/3');
   assert.equal(m.skip.name, 'VERA VANE', 'CPU skip is the takeout artist');
+});
+
+test('shot 04: full 8-end match played through, RED wins 6-5, counts klop', () => {
+  // Exact ?shot=end match from main.js: Vera Vane calls blue herself
+  // (cpuCall, rng seed 11), red draws soft and takes out late when
+  // blue sits shot. No seeded scores — every end below is the result
+  // of 16 thrown stones scored by finishEnd, hammer by the rules.
+  const m = newMatch(MODES[0], SKIPS[0]);
+  const rng = makeRng(11);
+  const draws = [[988, 440, 71, 1], [970, 390, 70, -1],
+                 [1000, 460, 70, 1], [988, 418, 71, -1]];
+  const distButton = s => Math.hypot(s.x - HOUSE.x, s.y - HOUSE.y);
+  let stones = [], grooves = [], last = null;
+  for (let end = 1; end <= 8; end++) {
+    stones = []; grooves = [];
+    let blueThrows = 0;
+    while (nextThrower(m)) {
+      const team = nextThrower(m);
+      if (team === 'blue') {
+        const call = cpuCall(m, stones, rng);
+        const spin = rng() < 0.5 ? -1 : 1;
+        const firstBlue = blueThrows++ === 0;
+        m.thrown.blue++;
+        sim(stones, grooves, 'blue', call.tx, call.ty, call.power, spin,
+          end < 8 ? (s => s.x < HOUSE.x - 60)
+                  : firstBlue ? (s => s.x > 430 && s.x < 860) : null,
+          null, null, m);
+      } else {
+        const blueIn = stones.filter(s => !s.dead && s.team === 'blue' &&
+          distButton(s) <= HOUSE.r12 + STONE_R).sort((a, b) => distButton(a) - distButton(b));
+        const redIn = stones.filter(s => !s.dead && s.team === 'red' &&
+          distButton(s) <= HOUSE.r12 + STONE_R).sort((a, b) => distButton(a) - distButton(b));
+        const left = 8 - m.thrown.red;
+        m.thrown.red++;
+        if (blueIn.length && (!redIn.length || distButton(blueIn[0]) < distButton(redIn[0])) && left <= 3) {
+          sim(stones, grooves, 'red', blueIn[0].x, blueIn[0].y + 10, 88,
+            blueIn[0].y > HOUSE.y ? -1 : 1, s => s.x < 700, null, null, m);
+        } else {
+          const [tx, ty, p, spin] = draws[(m.thrown.red - 1) % draws.length];
+          sim(stones, grooves, 'red', tx, ty, p, spin, null, null, null, m);
+        }
+      }
+    }
+    last = finishEnd(m, stones);
+    if (end < 8) m.thrown = { red: 0, blue: 0 };
+  }
+  const live = stones.filter(s => !s.dead);
+  const grooveSrcs = [...new Set(grooves.map(g => `${g.src}:${g.team}`))];
+  console.log(`shot04: final RED ${m.score.red}-${m.score.blue} BLUE ends=` +
+    `${m.endScores.map(e => `${e.red}-${e.blue}`).join(' ')} live red=` +
+    `${live.filter(s => s.team === 'red').length} blue=${live.filter(s => s.team === 'blue').length} ` +
+    `counting=${last.team}:${last.counting.length} groove segments=${grooves.length} ` +
+    `grooves=${grooveSrcs.join(',')} charges red=${m.charges.red} blue=${m.charges.blue}`);
+  assert.equal(m.phase, 'matchEnd');
+  assert.equal(m.winner, 'red', 'player (RED) won the match');
+  assert.deepEqual(m.score, { red: 6, blue: 5 });
+  assert.deepEqual(m.endScores, [
+    { red: 0, blue: 1 }, { red: 0, blue: 1 }, { red: 0, blue: 2 }, { red: 1, blue: 0 },
+    { red: 0, blue: 1 }, { red: 1, blue: 0 }, { red: 2, blue: 0 }, { red: 2, blue: 0 },
+  ]);
+  // End scores add up to the final score, both ways.
+  assert.equal(m.endScores.reduce((a, e) => a + e.red, 0), m.score.red);
+  assert.equal(m.endScores.reduce((a, e) => a + e.blue, 0), m.score.blue);
+  // Final end: red counts two (gold-ringed), at least 2 stones per
+  // team still on the sheet, none under the left result panel
+  // (x 56-556, y 184-588), exactly two grooves carved in the ice.
+  assert.equal(last.team, 'red');
+  assert.equal(last.counting.length, 2);
+  assert.ok(last.counting.every(s => s.team === 'red' && !s.dead));
+  assert.ok(live.filter(s => s.team === 'red').length >= 2, 'at least 2 red on sheet');
+  assert.ok(live.filter(s => s.team === 'blue').length >= 2, 'at least 2 blue on sheet');
+  for (const s of live)
+    assert.ok(!(s.x - STONE_R < 556 && s.x + STONE_R > 56 &&
+                s.y - STONE_R < 588 && s.y + STONE_R > 184),
+      `${s.team} stone at (${s.x.toFixed(0)},${s.y.toFixed(0)}) clear of the result panel`);
+  assert.equal(grooveSrcs.length, 2, `exactly two grooves visible (${grooveSrcs.join(', ')})`);
+  assert.ok(grooves.length >= 30, 'grooves are substantial ribbons, not specks');
+  // Stone accounting klop in the final end: 8 thrown each, every
+  // stone either on the sheet or removed, none left to throw.
+  for (const team of ['red', 'blue']) {
+    const a = stoneAccounting(m, stones, team);
+    assert.equal(a.thrown, 8, `${team} threw all 8`);
+    assert.equal(a.thrown, a.onSheet + a.removed, `${team}: thrown = onSheet + removed`);
+    assert.equal(a.left, 0, `${team}: stones left 0`);
+    assert.equal(a.thrown + a.left, a.total, `${team}: thrown + left = 8`);
+  }
+  assert.equal(m.skip.name, 'VERA VANE', 'CPU skip shown is the one who played');
 });

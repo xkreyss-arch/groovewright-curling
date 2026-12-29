@@ -116,11 +116,14 @@ function settleTurn() {
       const tourney = S.m.mode.id === 'tournament';
       const advance = tourney && S.m.winner === 'red' && S.m.stage < SKIPS.length - 1;
       S.banner = { title: S.m.winner === 'draw' ? 'MATCH DRAWN'
-          : S.m.winner === 'red' ? 'YOU WIN THE MATCH' : `${S.m.skip.name} WINS`,
+          : S.m.winner === 'red' ? 'YOU WIN' : `${S.m.skip.name} WINS`,
         lines: [`Final score  RED ${S.m.score.red} — ${S.m.score.blue} BLUE`,
                 `Ends: ${S.m.endScores.map(e => `${e.red}-${e.blue}`).join('  ')}`,
                 'Counting stones ringed gold',
-                advance ? `Click: face ${SKIPS[S.m.stage + 1].name} next` : 'Click: back to menu'] };
+                advance ? `Click: face ${SKIPS[S.m.stage + 1].name} next` : 'Click: back to menu'],
+        final: { red: S.m.score.red, blue: S.m.score.blue, endScores: S.m.endScores,
+                 sub: `${S.m.mode.name} · CPU SKIP ${S.m.skip.name} (${S.m.skip.style})`,
+                 next: advance ? `Click: face ${SKIPS[S.m.stage + 1].name} next` : 'Click: back to menu' } };
     } else {
       S.banner = { title: r.team ? `${TEAMS[r.team].name} SCORES ${r.points}` : 'BLANK END',
         lines: [`Score  RED ${S.m.score.red} — ${S.m.score.blue} BLUE`,
@@ -211,7 +214,7 @@ function draw() {
   if (S.impact && S.time < S.impact.until) drawImpact(g, S.impact);
   drawHud(g, S.m, S.m.phase === 'aim' || S.m.phase === 'sliding' ? S.m.turn : null);
   drawHint(g, S.hint || 'Mouse aims · hold to charge · release to throw · sweep to carve · A/D turn', S.hintY);
-  if (S.banner) drawBanner(g, S.banner.title, S.banner.lines);
+  if (S.banner) drawBanner(g, S.banner.title, S.banner.lines, S.banner.final || null);
   if (S.m.phase === 'menu') drawMenu(g, S.selMode, S.selSkip);
 }
 
@@ -431,23 +434,53 @@ function setupShot(name) {
     S.sweeping = false;
     S.hint = 'HAMMER TAKEOUT — blue knocked out, red takes its place';
   } else if (name === 'end') {
-    startMatch(0, 1);
-    setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 1 }, { red: 1, blue: 0 },
-                { red: 0, blue: 2 }, { red: 2, blue: 0 }, { red: 0, blue: 1 },
-                { red: 0, blue: 1 }], 'red');
-    // Final end, all 16 stones thrown: CPU calls its own shots, red
-    // answers with draws, guards and take-outs, carving on 3 throws.
-    const redShots = [
-      [988, 444, 72, 1, false], [960, 294, 58, 1, true], [900, 499, 64, -1, false],
-      [988, 418, 86, 1, true], [1010, 464, 71, -1, false], [950, 354, 76, -1, true],
-      [988, 418, 88, -1, false], [988, 418, 72, 1, false],
-    ];
-    for (let i = 0; i < 8; i++) {
-      const call = cpuCall(S.m, S.stones, rng);
-      simThrow('blue', call.tx, call.ty, call.power, i % 2 ? -1 : 1, s => s.x < HOUSE.x - 60);
-      const [tx, ty, p, spin, carve] = redShots[i];
-      simThrow('red', tx, ty, p, spin, carve ? (s => s.x > 430) : null);
+    // A full 8-end match played through from 0-0, no seeded scores:
+    // Vera Vane calls every blue shot herself (cpuCall, seeded rng so
+    // the render is reproducible), red answers as the player — soft
+    // draws around the button, take-out weight late in an end when
+    // blue sits shot. Every end is thrown stone by stone through
+    // simThrow, scored by finishEnd, hammer passing by the rules.
+    // Red trails 1-5 after five ends, then steals the match 6-5 in
+    // the eighth. In the final end exactly two grooves are carved —
+    // blue's first throw and a red take-out sweep — so the price of
+    // carving is still on the ice beside the gold-ringed counters.
+    startMatch(0, 0);
+    const matchRng = makeRng(11);
+    const draws = [[988, 440, 71, 1], [970, 390, 70, -1],
+                   [1000, 460, 70, 1], [988, 418, 71, -1]];
+    const distButton = s => Math.hypot(s.x - HOUSE.x, s.y - HOUSE.y);
+    for (let end = 1; end <= 8; end++) {
+      let blueThrows = 0;
+      // settleTurn scores the end and resets thrown counts, so the
+      // phase — not nextThrower — is what stops this end's throws.
+      while (nextThrower(S.m) && S.m.phase !== 'endBreak' && S.m.phase !== 'matchEnd') {
+        const team = nextThrower(S.m);
+        if (team === 'blue') {
+          const call = cpuCall(S.m, S.stones, matchRng);
+          const spin = matchRng() < 0.5 ? -1 : 1;
+          const firstBlue = blueThrows++ === 0;
+          simThrow('blue', call.tx, call.ty, call.power, spin,
+            end < 8 ? (s => s.x < HOUSE.x - 60)
+                    : firstBlue ? (s => s.x > 430 && s.x < 860) : null);
+        } else {
+          const blueIn = S.stones.filter(s => !s.dead && s.team === 'blue' &&
+            distButton(s) <= HOUSE.r12 + 24).sort((a, b) => distButton(a) - distButton(b));
+          const redIn = S.stones.filter(s => !s.dead && s.team === 'red' &&
+            distButton(s) <= HOUSE.r12 + 24).sort((a, b) => distButton(a) - distButton(b));
+          const left = 8 - S.m.thrown.red;
+          if (blueIn.length && (!redIn.length || distButton(blueIn[0]) < distButton(redIn[0])) && left <= 3) {
+            simThrow('red', blueIn[0].x, blueIn[0].y + 10, 88,
+              blueIn[0].y > HOUSE.y ? -1 : 1, s => s.x < 700);
+          } else {
+            const [tx, ty, p, spin] = draws[S.m.thrown.red % draws.length];
+            simThrow('red', tx, ty, p, spin);
+          }
+        }
+      }
+      if (end < 8) startNextEnd();
     }
+    S.hint = `Final: RED wins ${S.m.score.red}-${S.m.score.blue} — counting stones ringed gold`;
+    S.hintY = 640;
   }
 }
 const shot = params.get('shot');

@@ -471,9 +471,49 @@ export function drawHint(g, text, y = 656) {
   g.restore();
 }
 // End banner sits bottom-left: the house and its gold-ringed counting
-// stones stay fully visible beside it.
-export function drawBanner(g, title, lines) {
+// stones stay fully visible beside it. The match-end panel is the big
+// one on the left: YOU WIN and the final score huge, the end-by-end
+// line as eight boxes, mode and CPU skip under it — the house and
+// every stone on the right stay uncovered.
+export function drawBanner(g, title, lines, final = null) {
   g.save();
+  if (final) {
+    g.fillStyle = 'rgba(10,32,52,.95)'; roundRect(g, 56, 184, 500, 404, 18); g.fill();
+    g.strokeStyle = '#ffd23e'; g.lineWidth = 3.5; roundRect(g, 56, 184, 500, 404, 18); g.stroke();
+    g.textAlign = 'center';
+    g.fillStyle = '#ffd23e'; g.font = '900 66px system-ui,sans-serif';
+    g.fillText(title, 306, 262);
+    g.font = '900 58px system-ui,sans-serif';
+    const redTxt = `RED ${final.red}`, blueTxt = `${final.blue} BLUE`;
+    const rw = g.measureText(redTxt).width, bw = g.measureText(blueTxt).width;
+    const dashW = g.measureText(' — ').width, totalW = rw + dashW + bw;
+    g.textAlign = 'left';
+    g.fillStyle = TEAMS.red.light; g.fillText(redTxt, 306 - totalW / 2, 332);
+    g.fillStyle = '#fff'; g.fillText(' — ', 306 - totalW / 2 + rw, 332);
+    g.fillStyle = TEAMS.blue.light; g.fillText(blueTxt, 306 - totalW / 2 + rw + dashW, 332);
+    g.textAlign = 'center'; g.fillStyle = '#8fb3cc';
+    g.font = '800 14px system-ui,sans-serif';
+    g.fillText('SCORE BY END', 306, 372);
+    final.endScores.forEach((e, i) => {
+      const x = 84 + i * 56;
+      g.fillStyle = e.red > e.blue ? 'rgba(217,43,43,.35)'
+        : e.blue > e.red ? 'rgba(36,86,214,.35)' : 'rgba(255,255,255,.08)';
+      roundRect(g, x, 384, 50, 44, 8); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5;
+      roundRect(g, x, 384, 50, 44, 8); g.stroke();
+      g.fillStyle = '#fff'; g.font = '900 19px system-ui,sans-serif';
+      g.fillText(`${e.red}-${e.blue}`, x + 25, 413);
+      g.fillStyle = '#8fb3cc'; g.font = '700 12px system-ui,sans-serif';
+      g.fillText(`${i + 1}`, x + 25, 446);
+    });
+    g.fillStyle = '#e8f2fa'; g.font = '800 19px system-ui,sans-serif';
+    g.fillText(final.sub, 306, 484);
+    g.fillStyle = '#bcd6ea'; g.font = '600 17px system-ui,sans-serif';
+    g.fillText('Counting stones ringed gold in the house', 306, 514);
+    g.fillText(final.next, 306, 546);
+    g.restore();
+    return;
+  }
   g.fillStyle = 'rgba(10,32,52,.94)'; roundRect(g, 64, 408, 472, 224, 16); g.fill();
   g.strokeStyle = '#ffd23e'; g.lineWidth = 3; roundRect(g, 64, 408, 472, 224, 16); g.stroke();
   g.textAlign = 'left'; g.fillStyle = '#ffd23e'; g.font = '900 38px system-ui,sans-serif';
