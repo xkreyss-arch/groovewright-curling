@@ -11,7 +11,8 @@ carving-charge pips always on the scoreboard.
 
 The twist, and its price: sweeping does more than keep a stone's speed.
 While you sweep ahead of your sliding stone, the brush **carves a glowing
-gold groove** into the ice along its path. Every later stone that
+groove** into the ice along its path — gold for red, ice-blue for the
+CPU, so both teams' grooves are readable on the same sheet. Every later stone that
 crosses that groove is steered along it — **your own stones included**,
 so a groove cut for your hammer stone can also bend it into trouble.
 Carving is rationed to **3 charges per team per end** (shown in the
@@ -44,7 +45,7 @@ and refill, a groove bends the carving team's own next stone (and the
 opponent's) against a no-groove control throw, take-out weight drives
 shot stone out, and the three skips call measurably different games.
 
-Screenshot states (`?shot=cover|menu|takeout|end`) are scripted throws
+Screenshot states (`?shot=cover|price|menu|takeout|end`) are scripted throws
 through the real physics from a reachable scoreline; every HUD number
 is read from that match state.
 

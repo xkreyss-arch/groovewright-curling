@@ -75,29 +75,42 @@ export function drawSheet(g) {
   g.fillText('HOUSE', HOUSE.x, SHEET.y + 24);
 }
 
-// The groove: a molten-gold rail with chevrons pointing the way it
-// will bend the next stone — yours included. Its outer band is drawn
-// exactly GROOVE_RADIUS*2 wide: the gold you see IS the area whose
-// force acts, no invisible bending outside the ribbon.
+// The groove: a molten rail with chevrons pointing the way it will
+// bend the next stone — yours included. Each team's groove wears its
+// own colour (red carves gold, blue carves ice-blue) so both prices
+// are readable on the same sheet. Its outer band is drawn exactly
+// GROOVE_RADIUS*2 wide: the ribbon you see IS the area whose force
+// acts, no invisible bending outside it.
+const GROOVE_PAINT = {
+  red:  { bands: [[GROOVE_RADIUS * 2, 'rgba(255,170,20,.30)'], [46, 'rgba(255,190,40,.55)'], [24, 'rgba(255,214,80,.95)'], [8, 'rgba(255,240,170,.98)']],
+          chevron: 'rgba(255,240,170,.95)' },
+  blue: { bands: [[GROOVE_RADIUS * 2, 'rgba(40,110,255,.30)'], [46, 'rgba(70,150,255,.55)'], [24, 'rgba(110,190,255,.95)'], [8, 'rgba(215,240,255,.98)']],
+          chevron: 'rgba(215,240,255,.95)' },
+};
 export function drawGrooves(g, grooves, t) {
   if (grooves.length < 2) return;
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
-  for (const [w, style] of [[GROOVE_RADIUS * 2, 'rgba(255,170,20,.30)'], [46, 'rgba(255,190,40,.55)'], [24, 'rgba(255,214,80,.95)'], [8, 'rgba(255,240,170,.98)']]) {
-    g.strokeStyle = style; g.lineWidth = w; g.beginPath();
-    let pen = false;
-    for (let i = 0; i < grooves.length; i++) {
-      const p = grooves[i], q = grooves[i - 1];
-      if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 46) { g.moveTo(p.x, p.y); pen = true; }
-      else g.lineTo(p.x, p.y);
+  for (const team of ['blue', 'red']) {          // red gold stays on top
+    const segs = grooves.filter(p => p.team === team);
+    if (segs.length < 2) continue;
+    const paint = GROOVE_PAINT[team];
+    for (const [w, style] of paint.bands) {
+      g.strokeStyle = style; g.lineWidth = w; g.beginPath();
+      let pen = false;
+      for (let i = 0; i < segs.length; i++) {
+        const p = segs[i], q = segs[i - 1];
+        if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 46) { g.moveTo(p.x, p.y); pen = true; }
+        else g.lineTo(p.x, p.y);
+      }
+      if (pen) g.stroke();
     }
-    if (pen) g.stroke();
-  }
-  g.fillStyle = 'rgba(255,240,170,.95)';
-  for (let i = 2; i < grooves.length; i += 4) {
-    const p = grooves[i], a = Math.atan2(p.dy, p.dx);
-    g.save(); g.translate(p.x, p.y); g.rotate(a);
-    g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -7); g.lineTo(-6, 7); g.closePath(); g.fill();
-    g.restore();
+    g.fillStyle = paint.chevron;
+    for (let i = 2; i < segs.length; i += 4) {
+      const p = segs[i], a = Math.atan2(p.dy, p.dx);
+      g.save(); g.translate(p.x, p.y); g.rotate(a);
+      g.beginPath(); g.moveTo(9, 0); g.lineTo(-6, -7); g.lineTo(-6, 7); g.closePath(); g.fill();
+      g.restore();
+    }
   }
   g.restore();
 }
@@ -105,7 +118,7 @@ export function drawGrooves(g, grooves, t) {
 // The ghost: the same throw simulated with no groove in the ice —
 // dashed, ending where it really would have stopped. The solid gold
 // trail is where the stone actually went. The gap IS the mechanic.
-export function drawGhostAndTrail(g, stone, ghostTrail) {
+export function drawGhostAndTrail(g, stone, ghostTrail, label = 'without groove: misses', mark = 'x') {
   if (!stone || !stone.release) return;
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
   if (ghostTrail && ghostTrail.length > 1) {
@@ -116,16 +129,23 @@ export function drawGhostAndTrail(g, stone, ghostTrail) {
       g.stroke(); g.setLineDash([]);
     }
     const e = ghostTrail[ghostTrail.length - 1];
-    g.strokeStyle = '#c22'; g.lineWidth = 5;
-    g.beginPath();
-    g.moveTo(e.x - 13, e.y - 13); g.lineTo(e.x + 13, e.y + 13);
-    g.moveTo(e.x + 13, e.y - 13); g.lineTo(e.x - 13, e.y + 13);
-    g.stroke();
+    if (mark === 'ring') {          // the ghost would have scored: ring it
+      g.strokeStyle = '#1d7a3a'; g.lineWidth = 5;
+      g.beginPath(); g.arc(e.x, e.y, 17, 0, 7); g.stroke();
+      g.fillStyle = '#1d7a3a'; g.beginPath(); g.arc(e.x, e.y, 5, 0, 7); g.fill();
+    } else {
+      g.strokeStyle = '#c22'; g.lineWidth = 5;
+      g.beginPath();
+      g.moveTo(e.x - 13, e.y - 13); g.lineTo(e.x + 13, e.y + 13);
+      g.moveTo(e.x + 13, e.y - 13); g.lineTo(e.x - 13, e.y + 13);
+      g.stroke();
+    }
     g.font = '800 19px system-ui,sans-serif'; g.textAlign = 'center';
     const lx = clamp(e.x, 250, 1080), ly = clamp(e.y - 34, 185, 620);
-    g.fillStyle = 'rgba(240,248,255,.92)'; roundRect(g, lx - 112, ly - 23, 224, 32, 9); g.fill();
-    g.strokeStyle = 'rgba(18,45,75,.5)'; g.lineWidth = 1.5; roundRect(g, lx - 112, ly - 23, 224, 32, 9); g.stroke();
-    g.fillStyle = '#12304e'; g.fillText('without groove: misses', lx, ly);
+    const lw = Math.max(224, g.measureText(label).width + 28);
+    g.fillStyle = 'rgba(240,248,255,.92)'; roundRect(g, lx - lw / 2, ly - 23, lw, 32, 9); g.fill();
+    g.strokeStyle = 'rgba(18,45,75,.5)'; g.lineWidth = 1.5; roundRect(g, lx - lw / 2, ly - 23, lw, 32, 9); g.stroke();
+    g.fillStyle = '#12304e'; g.fillText(label, lx, ly);
   }
   if (stone.trail && stone.trail.length > 1) {
     for (const [w, style] of [[11, 'rgba(255,255,255,.9)'], [6, 'rgba(217,43,43,.98)']]) {
@@ -138,9 +158,9 @@ export function drawGhostAndTrail(g, stone, ghostTrail) {
 }
 // Label pinned exactly at the groove entry point — the first frame
 // the groove's force acted on this stone. Cause and effect, one spot.
-export function drawRideTag(g, stone, ghostTrail) {
+export function drawRideTag(g, stone, ghostTrail, text = 'RIDES THE GROOVE \u21b7') {
   if (!stone || !stone.trail || stone.trail.length < 3) return;
-  let bend = stone.grooveEntry || stone.trail[Math.floor(stone.trail.length / 2)];
+  let bend = stone.tagAt || stone.grooveEntry || stone.trail[Math.floor(stone.trail.length / 2)];
   if (!stone.grooveEntry && ghostTrail && ghostTrail.length) {
     let best = -1;
     const mid = stone.trail.slice(Math.floor(stone.trail.length * 0.15), Math.ceil(stone.trail.length * 0.82));
@@ -157,9 +177,10 @@ export function drawRideTag(g, stone, ghostTrail) {
   g.strokeStyle = '#8a5a00'; g.lineWidth = 2.5;
   g.beginPath(); g.moveTo(bend.x, bend.y - 8); g.lineTo(x, y + 16); g.stroke();
   g.font = '900 20px system-ui,sans-serif';
-  g.fillStyle = '#ffd23e'; roundRect(g, x - 112, y - 24, 224, 36, 10); g.fill();
-  g.strokeStyle = '#8a5a00'; roundRect(g, x - 112, y - 24, 224, 36, 10); g.stroke();
-  g.fillStyle = '#3a2700'; g.fillText('RIDES THE GROOVE \u21b7', x, y);
+  const tw = Math.max(224, g.measureText(text).width + 28);
+  g.fillStyle = '#ffd23e'; roundRect(g, x - tw / 2, y - 24, tw, 36, 10); g.fill();
+  g.strokeStyle = '#8a5a00'; roundRect(g, x - tw / 2, y - 24, tw, 36, 10); g.stroke();
+  g.fillStyle = '#3a2700'; g.fillText(text, x, y);
   g.restore();
 }
 export function drawImpact(g, impact) {

@@ -25,6 +25,7 @@ const S = {
   brush: { x: 700, y: 300, angle: -0.6, trail: [] },
   sweeping: false, aiTimer: 0, banner: null, hint: '', time: 0, lastResult: null,
   impact: null, ride: 0, selMode: 0, selSkip: 0, ghostTrail: null,
+  ghostLabel: null, ghostMark: 'x', rideLabel: null,
 };
 S.m.phase = 'menu';
 S.hint = 'Pick a mode (1/2/3) and a CPU skip (Q/W/E) — 3 carve charges per end, grooves bend your stones too';
@@ -33,6 +34,7 @@ function startMatch(modeIdx, skipIdx, stage = 0) {
   S.selMode = modeIdx; S.selSkip = skipIdx;
   S.m = newMatch(MODES[modeIdx], SKIPS[skipIdx], stage);
   S.stones = []; S.grooves = []; S.banner = null; S.impact = null; S.lastResult = null; S.ghostTrail = null;
+  S.ghostLabel = null; S.ghostMark = 'x'; S.rideLabel = null;
   S.m.turn = nextThrower(S.m);
   S.hint = S.m.turn === 'red'
     ? 'Your stone: mouse aims, hold to charge power, release to throw — A/D handle turn'
@@ -185,13 +187,15 @@ function update(dt) {
 function draw() {
   drawSheet(g);
   drawGrooves(g, S.grooves, S.time);
-  if (S.m.phase === 'sliding') drawGhostAndTrail(g, S.thrownStone, S.ghostTrail);
+  if (S.m.phase === 'sliding') drawGhostAndTrail(g, S.thrownStone, S.ghostTrail,
+    S.ghostLabel || undefined, S.ghostMark);
   const counting = (S.m.phase === 'endBreak' || S.m.phase === 'matchEnd') && S.lastResult
     ? S.lastResult.counting : [];
   for (const s of S.stones) drawStone(g, s, counting.includes(s));
   if (S.m.phase === 'aim' && S.m.turn === 'red') drawAim(g, S.aim, S.power, S.spin, 'red');
   if (S.m.phase === 'sliding') drawBrush(g, S.brush, S.sweeping, S.time);
-  if (S.m.phase === 'sliding' && S.ride > 0.25) drawRideTag(g, S.thrownStone, S.ghostTrail);
+  if (S.m.phase === 'sliding' && S.ride > 0.25) drawRideTag(g, S.thrownStone, S.ghostTrail,
+    S.rideLabel || undefined);
   if (S.impact && S.time < S.impact.until) drawImpact(g, S.impact);
   drawHud(g, S.m, S.m.phase === 'aim' || S.m.phase === 'sliding' ? S.m.turn : null);
   drawHint(g, S.hint || 'Mouse aims · hold to charge · release to throw · sweep to carve · A/D turn');
@@ -261,7 +265,7 @@ addEventListener('keyup', e => {
   }
 });
 
-// ---- scripted screenshot states (?shot=cover|menu|takeout|end) --------
+// ---- scripted screenshot states (?shot=cover|price|menu|takeout|end) --
 // Honest construction: the scoreline of finished ends is set as match
 // state (a reachable score, hammer consistent with who scored last),
 // then every stone on the sheet is thrown through the real throwStone +
@@ -346,6 +350,43 @@ function setupShot(name) {
     simThrow('red', 988, 290, 56, 1, s => s.x > 700,
       s => Math.hypot(s.x - HOUSE.x, s.y - HOUSE.y) < 17);   // freeze on the button
     S.hint = 'SWEEP! It rides the gold groove onto the button';
+  } else if (name === 'price') {
+    // The price of carving, mid-end vs Milo Moss (the draw master):
+    // blue carves its ice-blue groove across the top and counts three
+    // in the house; red carves the gold diagonal (and a low guard
+    // groove: 2 of 3 charges spent, blue 1 of 3). Red's draw at the
+    // button then enters its OWN gold groove early and rides it wide
+    // and low, away from the house — the dashed ghost is the identical
+    // throw with no groove in the ice, ending on the button. Frozen
+    // mid-slide with the broom ahead of the stone. Stones: thrown
+    // red 4 / blue 4, all 8 on the sheet, stones-left 4 / 4.
+    startMatch(0, 1);
+    setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 1 }, { red: 1, blue: 0 },
+                { red: 0, blue: 2 }], 'red');
+    simThrow('blue', 988, 300, 56, 1, s => s.x > 560 && s.x < 920);   // carve blue groove
+    simThrow('red', 988, 560, 54, 1, s => s.x > 340 && s.x < 760);    // carve gold diagonal
+    simThrow('blue', 950, 500, 70, -1);                               // blue counts low
+    simThrow('red', 950, 380, 58, 1);                                 // red guard top
+    simThrow('blue', 840, 270, 58, 1);                                // blue guard top
+    simThrow('red', 900, 600, 56, -1, s => s.x > 620 && s.x < 860);   // carve low guard (charge 2)
+    simThrow('blue', 988, 340, 66, -1);                               // blue counts again
+    S.ghostTrail = ghostSim('red', 988, 418, 72, 1);
+    S.ghostLabel = 'without groove: button'; S.ghostMark = 'ring';
+    S.rideLabel = 'OWN GROOVE BITES \u2198';
+    const hero = simThrow('red', 988, 418, 72, 1, null,
+      s => s.x > 765);                                               // freeze bent wide
+    // Label pin: first trail point where the real path has visibly
+    // left the ghost line (>55px) — the bend itself, measured.
+    hero.tagAt = hero.trail.find(p =>
+      Math.min(...S.ghostTrail.map(q => Math.hypot(p.x - q.x, p.y - q.y))) > 55) || hero.grooveEntry;
+    const b = placeBrushAhead(hero);                                  // broom ahead, not sweeping
+    S.brush = { x: b.x, y: b.y, angle: -0.58,
+      trail: [0, 6, 10, 6].map((off, i) => ({
+        x: b.x - b.dx * i * 24 + b.px * b.side * off,
+        y: b.y - b.dy * i * 24 + b.py * b.side * off,
+      })) };
+    S.sweeping = false;
+    S.hint = 'Your own gold groove drags the draw wide — carving has a price';
   } else if (name === 'takeout') {
     startMatch(0, 0);
     setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 1 }, { red: 1, blue: 0 },

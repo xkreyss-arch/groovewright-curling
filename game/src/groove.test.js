@@ -9,7 +9,7 @@ import { newMatch, nextThrower, finishEnd, scoreEnd, cpuCall, releaseVelocity, s
 
 let seq = 0;
 // Throw one stone through the same physics the game loop uses.
-function sim(stones, grooves, team, tx, ty, power, spin, sweepFn = null, probe = null) {
+function sim(stones, grooves, team, tx, ty, power, spin, sweepFn = null, probe = null, stopFn = null) {
   const id = ++seq, s = newStone(team, HACK.x + 24, HACK.y);
   const v = releaseVelocity(HACK, tx, ty, power, spin);
   s.vx = v.vx; s.vy = v.vy; s.spin = spin; s.moving = true; s.touched = false;
@@ -21,14 +21,18 @@ function sim(stones, grooves, team, tx, ty, power, spin, sweepFn = null, probe =
       if (st.dead) continue;
       const ride = grooveSteer(grooves, st, dt, st === s ? id : -1);
       if (probe && st === s) {
-        let dPre = 1e9;
-        for (const g of preGroove) dPre = Math.min(dPre, Math.hypot(g.x - s.x, g.y - s.y));
-        probe.push({ i, x: s.x, y: s.y, ride, dPre });
+        let dPre = 1e9, team = null;
+        for (const g of preGroove) {
+          const d = Math.hypot(g.x - s.x, g.y - s.y);
+          if (d < dPre) { dPre = d; team = g.team; }
+        }
+        probe.push({ i, x: s.x, y: s.y, ride, dPre, team });
       }
       stepStone(st, dt, sweep && st === s);
       if (sweep && st === s && speed(st) > 40) carveGroove(grooves, st, id);
     }
     if (collideStones(stones) > 0) for (const st of stones) if (speed(st) > 4) st.touched = true;
+    if (stopFn && stopFn(s, i)) return s;      // freeze mid-slide, as the shot does
     if (!anyMoving(stones)) break;
   }
   cullStones(stones, s);
@@ -170,4 +174,61 @@ test('stone accounting: cover position and a removed stone both balance', () => 
   const b = stoneAccounting(m, st, 'blue');
   assert.equal(b.thrown, b.onSheet + b.removed);
   assert.equal(b.thrown + b.left, b.total);
+});
+
+test('shot 02 price: own groove bends the draw wide, counts and charges klop', () => {
+  // Exact ?shot=price sequence from main.js (end 5 vs Milo Moss,
+  // hammer red, blue throws first), hero frozen mid-slide at x>765.
+  const throws = [
+    ['blue', 988, 300, 56, 1, s => s.x > 560 && s.x < 920],   // carve blue groove
+    ['red', 988, 560, 54, 1, s => s.x > 340 && s.x < 760],    // carve gold diagonal
+    ['blue', 950, 500, 70, -1, null],
+    ['red', 950, 380, 58, 1, null],
+    ['blue', 840, 270, 58, 1, null],
+    ['red', 900, 600, 56, -1, s => s.x > 620 && s.x < 860],   // carve low guard
+    ['blue', 988, 340, 66, -1, null],
+  ];
+  const st = [], gr = [];
+  for (const a of throws) sim(st, gr, ...a);
+  const probe = [];
+  const hero = sim(st, gr, 'red', 988, 418, 72, 1, null, probe, s => s.x > 765);
+  const ghost = sim([], [], 'red', 988, 418, 72, 1);          // identical throw, no groove
+  // Charges actually spent by the carving throws above: red 2, blue 1.
+  const m = newMatch(MODES[0], SKIPS[1]);
+  spendCharge(m, 'blue'); spendCharge(m, 'red'); spendCharge(m, 'red');
+  m.thrown = { red: 4, blue: 4 };
+  const entry = probe.find(p => p.dPre <= GROOVE_RADIUS);
+  const rideTeams = {};
+  for (const p of probe) if (p.ride > 0) rideTeams[p.team] = (rideTeams[p.team] || 0) + 1;
+  const dHero = Math.hypot(hero.x - HOUSE.x, hero.y - HOUSE.y);
+  const dGhost = Math.hypot(ghost.x - HOUSE.x, ghost.y - HOUSE.y);
+  console.log(`shot02: hero (${hero.x.toFixed(0)},${hero.y.toFixed(0)}) dButton=${dHero.toFixed(0)} ` +
+    `ghost (${ghost.x.toFixed(0)},${ghost.y.toFixed(0)}) dButton=${dGhost.toFixed(0)} ` +
+    `entry=(${entry?.x.toFixed(0)},${entry?.y.toFixed(0)}) team=${entry?.team} ride=${JSON.stringify(rideTeams)} ` +
+    `grooves red=${gr.filter(g => g.team === 'red').length} blue=${gr.filter(g => g.team === 'blue').length} ` +
+    `charges red=${m.charges.red} blue=${m.charges.blue}`);
+  // Both teams' grooves are in the ice, in quantity.
+  assert.ok(gr.filter(g => g.team === 'red').length >= 20, 'red groove segments on the sheet');
+  assert.ok(gr.filter(g => g.team === 'blue').length >= 15, 'blue groove segments on the sheet');
+  // The hero entered its OWN team's groove and rode only that groove,
+  // ending frozen wide of the house while the ghost sits on the button.
+  assert.equal(entry?.team, 'red', 'hero enters the red groove');
+  assert.deepEqual(Object.keys(rideTeams), ['red'], 'hero rides only its own groove');
+  assert.ok(dGhost <= HOUSE.button, `without groove the draw ends on the button (${dGhost.toFixed(0)}px)`);
+  assert.ok(dHero > HOUSE.r12 + 60, `own groove drags it wide (${dHero.toFixed(0)}px from button)`);
+  assert.ok(hero.y > HOUSE.y + 60, 'bent low, away from the target');
+  // Stone accounting klop at the frozen frame, charges as spent.
+  assert.deepEqual(stoneAccounting(m, st, 'red'),
+    { thrown: 4, onSheet: 4, removed: 0, left: 4, total: 8 });
+  assert.deepEqual(stoneAccounting(m, st, 'blue'),
+    { thrown: 4, onSheet: 4, removed: 0, left: 4, total: 8 });
+  for (const team of ['red', 'blue']) {
+    const a = stoneAccounting(m, st, team);
+    assert.equal(a.thrown, a.onSheet + a.removed, `${team}: thrown = onSheet + removed`);
+    assert.equal(a.thrown + a.left, a.total, `${team}: thrown + left = 8`);
+    assert.ok(a.onSheet >= 3, `${team}: at least 3 stones on the sheet`);
+  }
+  assert.equal(m.charges.red, 1, 'red carve charges left 1/3');
+  assert.equal(m.charges.blue, 2, 'blue carve charges left 2/3');
+  assert.equal(m.skip.name, 'MILO MOSS', 'CPU skip differs from the cover (Vera Vane)');
 });
