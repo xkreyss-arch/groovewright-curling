@@ -10,10 +10,21 @@ function iceTexture() {
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'), rng = makeRng(20261229);
   const grad = g.createLinearGradient(0, SHEET.y, 0, SHEET.y + SHEET.h);
-  grad.addColorStop(0, '#f2f8fc'); grad.addColorStop(0.45, '#dfeef8'); grad.addColorStop(1, '#c3dcee');
+  grad.addColorStop(0, '#eef6fc'); grad.addColorStop(0.4, '#d7e9f6');
+  grad.addColorStop(0.78, '#b9d4ea'); grad.addColorStop(1, '#9dbfdd');
   g.fillStyle = grad; g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
+  // Arena light pools: the glossy sheet mirrors the lamps overhead —
+  // a bright pool over the house end, a cooler one at the hack end.
+  for (const [cx, cy, r, alpha] of [[HOUSE.x, HOUSE.y - 40, 430, 0.34],
+                                    [330, 330, 360, 0.22], [700, 620, 380, 0.13]]) {
+    const pool = g.createRadialGradient(cx, cy, 10, cx, cy, r);
+    pool.addColorStop(0, `rgba(255,255,255,${alpha})`);
+    pool.addColorStop(0.55, `rgba(255,255,255,${alpha * 0.35})`);
+    pool.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = pool; g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
+  }
   // Arena light sheen: two soft diagonal bands across the ice.
-  for (const [off, alpha] of [[-260, 0.25], [340, 0.17]]) {
+  for (const [off, alpha] of [[-260, 0.42], [340, 0.30]]) {
     const sheen = g.createLinearGradient(SHEET.x + off, SHEET.y, SHEET.x + off + 520, SHEET.y + SHEET.h);
     sheen.addColorStop(0, 'rgba(255,255,255,0)');
     sheen.addColorStop(0.5, `rgba(255,255,255,${alpha})`);
@@ -25,6 +36,20 @@ function iceTexture() {
   depth.addColorStop(0, 'rgba(70,120,165,.14)'); depth.addColorStop(0.35, 'rgba(70,120,165,0)');
   depth.addColorStop(1, 'rgba(70,120,165,.10)');
   g.fillStyle = depth; g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
+  // Edge vignette: ice darkens toward the boards, so the sheet reads
+  // as a lit surface inside a dark arena, not a flat diagram panel.
+  const vig = g.createRadialGradient(640, 400, 320, 640, 426, 820);
+  vig.addColorStop(0, 'rgba(18,52,86,0)'); vig.addColorStop(0.72, 'rgba(18,52,86,.05)');
+  vig.addColorStop(1, 'rgba(12,38,66,.30)');
+  g.fillStyle = vig; g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
+  // Long lamp reflections streaking down the gloss.
+  for (const [x, w, alpha] of [[300, 90, 0.16], [640, 130, 0.12], [1010, 100, 0.17]]) {
+    const streak = g.createLinearGradient(x - w, 0, x + w, 0);
+    streak.addColorStop(0, 'rgba(255,255,255,0)');
+    streak.addColorStop(0.5, `rgba(255,255,255,${alpha})`);
+    streak.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = streak; g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
+  }
   for (let i = 0; i < 9000; i++) {                       // pebble: frozen droplets
     const x = SHEET.x + rng() * SHEET.w, y = SHEET.y + rng() * SHEET.h;
     g.fillStyle = rng() < 0.5 ? 'rgba(255,255,255,.5)' : 'rgba(150,185,215,.35)';
@@ -41,9 +66,40 @@ function ring(g, r, fill) {
   g.fillStyle = fill; g.beginPath(); g.arc(HOUSE.x, HOUSE.y, r, 0, 7); g.fill();
 }
 export function drawSheet(g) {
-  g.fillStyle = '#0b1c2c'; g.fillRect(0, 0, W, H);
+  // Dark arena around the sheet: near-black blue surround, panelled
+  // boards hugging the ice on both sides and below, warm lamps
+  // glowing along the boards — the sheet is the lit stage.
+  const arena = g.createRadialGradient(640, 380, 200, 640, 420, 900);
+  arena.addColorStop(0, '#16324c'); arena.addColorStop(0.55, '#0d2236');
+  arena.addColorStop(1, '#050f1a');
+  g.fillStyle = arena; g.fillRect(0, 0, W, H);
+  for (const bx of [14, W - 50]) {                    // side boards
+    const board = g.createLinearGradient(bx, 0, bx + 36, 0);
+    board.addColorStop(0, '#081826'); board.addColorStop(0.7, '#14304a');
+    board.addColorStop(1, '#1d4566');
+    g.fillStyle = board; g.fillRect(bx, SHEET.y - 6, 36, SHEET.h + 12);
+    g.fillStyle = 'rgba(160,205,240,.5)';             // lit top edge
+    g.fillRect(bx + (bx < 640 ? 34 : 0), SHEET.y - 6, 2, SHEET.h + 12);
+    g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 2;   // panel seams
+    for (let y = SHEET.y + 64; y < SHEET.y + SHEET.h; y += 72) {
+      g.beginPath(); g.moveTo(bx + 3, y); g.lineTo(bx + 33, y); g.stroke();
+    }
+    for (let y = SHEET.y + 44; y < SHEET.y + SHEET.h - 20; y += 108) {
+      const lx = bx + 18;                              // arena lamps
+      const halo = g.createRadialGradient(lx, y, 1, lx, y, 20);
+      halo.addColorStop(0, 'rgba(255,226,160,.55)');
+      halo.addColorStop(0.3, 'rgba(255,205,110,.20)');
+      halo.addColorStop(1, 'rgba(255,205,110,0)');
+      g.fillStyle = halo; g.beginPath(); g.arc(lx, y, 20, 0, 7); g.fill();
+      g.fillStyle = '#fff3d6'; g.beginPath(); g.arc(lx, y, 3.5, 0, 7); g.fill();
+    }
+  }
+  const foot = g.createLinearGradient(0, SHEET.y + SHEET.h, 0, H);  // foot board
+  foot.addColorStop(0, '#1d4566'); foot.addColorStop(0.25, '#102a42');
+  foot.addColorStop(1, '#050f1a');
+  g.fillStyle = foot; g.fillRect(14, SHEET.y + SHEET.h, W - 28, H - SHEET.y - SHEET.h);
   g.save();
-  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 24; g.shadowOffsetY = 8;
+  g.shadowColor = 'rgba(0,0,0,.65)'; g.shadowBlur = 30; g.shadowOffsetY = 10;
   g.fillStyle = '#dcecf6'; g.fillRect(SHEET.x, SHEET.y, SHEET.w, SHEET.h);
   g.restore();
   g.drawImage(iceTexture(), 0, 0);
@@ -59,6 +115,14 @@ export function drawSheet(g) {
   gloss.addColorStop(0.75, 'rgba(10,40,80,.10)'); gloss.addColorStop(1, 'rgba(10,40,80,.20)');
   g.fillStyle = gloss; g.fillRect(HOUSE.x - HOUSE.r12, HOUSE.y - HOUSE.r12, HOUSE.r12 * 2, HOUSE.r12 * 2);
   g.restore();
+  // Painted-under-ice bevel: light catches each ring's upper-left rim,
+  // shadow pools along the lower-right — rings sit IN the ice.
+  for (const r of [HOUSE.r12, HOUSE.r8, HOUSE.r4, HOUSE.button]) {
+    g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 3;
+    g.beginPath(); g.arc(HOUSE.x, HOUSE.y, r - 2, Math.PI * 0.95, Math.PI * 1.62); g.stroke();
+    g.strokeStyle = 'rgba(8,30,58,.35)';
+    g.beginPath(); g.arc(HOUSE.x, HOUSE.y, r - 2, Math.PI * 0.08, Math.PI * 0.62); g.stroke();
+  }
   // Lines: centre, tee, hog, back, hack.
   g.strokeStyle = 'rgba(30,70,110,.5)'; g.lineWidth = 2;
   g.beginPath(); g.moveTo(SHEET.x, HOUSE.y); g.lineTo(SHEET.x + SHEET.w, HOUSE.y); g.stroke();
@@ -82,10 +146,10 @@ export function drawSheet(g) {
 // GROOVE_RADIUS*2 wide: the ribbon you see IS the area whose force
 // acts, no invisible bending outside it.
 const GROOVE_PAINT = {
-  red:  { bands: [[GROOVE_RADIUS * 2, 'rgba(255,170,20,.30)'], [46, 'rgba(255,190,40,.55)'], [24, 'rgba(255,214,80,.95)'], [8, 'rgba(255,240,170,.98)']],
-          chevron: 'rgba(255,240,170,.95)' },
-  blue: { bands: [[GROOVE_RADIUS * 2, 'rgba(40,110,255,.30)'], [46, 'rgba(70,150,255,.55)'], [24, 'rgba(110,190,255,.95)'], [8, 'rgba(215,240,255,.98)']],
-          chevron: 'rgba(215,240,255,.95)' },
+  red:  { bands: [[GROOVE_RADIUS * 2, 'rgba(255,158,10,.34)'], [46, 'rgba(255,178,26,.62)'], [24, 'rgba(255,205,58,.97)'], [8, 'rgba(255,243,184,.99)']],
+          chevron: 'rgba(146,86,0,.60)', glow: 'rgba(255,166,0,.9)', spark: 'rgba(255,250,220,.95)' },
+  blue: { bands: [[GROOVE_RADIUS * 2, 'rgba(40,110,255,.32)'], [46, 'rgba(70,150,255,.60)'], [24, 'rgba(110,190,255,.97)'], [8, 'rgba(215,240,255,.99)']],
+          chevron: 'rgba(10,52,140,.55)', glow: 'rgba(70,150,255,.9)', spark: 'rgba(235,248,255,.95)' },
 };
 export function drawGrooves(g, grooves, t) {
   if (grooves.length < 2) return;
@@ -94,15 +158,39 @@ export function drawGrooves(g, grooves, t) {
     const segs = grooves.filter(p => p.team === team);
     if (segs.length < 2) continue;
     const paint = GROOVE_PAINT[team];
-    for (const [w, style] of paint.bands) {
-      g.strokeStyle = style; g.lineWidth = w; g.beginPath();
+    const trace = () => {
+      g.beginPath();
       let pen = false;
       for (let i = 0; i < segs.length; i++) {
         const p = segs[i], q = segs[i - 1];
         if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 46) { g.moveTo(p.x, p.y); pen = true; }
         else g.lineTo(p.x, p.y);
       }
-      if (pen) g.stroke();
+      return pen;
+    };
+    // Molten glow: light spilling off the ribbon onto the gloss. The
+    // ribbon itself stays exactly GROOVE_RADIUS*2 wide — the halo is
+    // spill, the band edge is still where the force ends.
+    g.save();
+    g.shadowColor = paint.glow; g.shadowBlur = 22;
+    g.strokeStyle = paint.bands[1][1]; g.lineWidth = 40;
+    if (trace()) g.stroke();
+    g.restore();
+    for (const [w, style] of paint.bands) {
+      g.strokeStyle = style; g.lineWidth = w;
+      if (trace()) g.stroke();
+    }
+    // Molten sparkle along the centreline, seeded so it never flickers
+    // between frames of the same state.
+    const sparkRng = makeRng(team === 'red' ? 424242 : 131313);
+    g.fillStyle = paint.spark;
+    for (let i = 1; i < segs.length; i += 2) {
+      const p = segs[i];
+      if (sparkRng() < 0.45) continue;
+      g.beginPath();
+      g.arc(p.x + (sparkRng() - 0.5) * 14, p.y + (sparkRng() - 0.5) * 14,
+            1 + sparkRng() * 2.2, 0, 7);
+      g.fill();
     }
     g.fillStyle = paint.chevron;
     for (let i = 2; i < segs.length; i += 4) {
@@ -269,15 +357,37 @@ export function drawStone(g, s, highlight) {
   if (s.dead) return;
   const team = TEAMS[s.team];
   g.save();
-  // Soft contact shadow + faint ice reflection below the granite.
-  g.fillStyle = 'rgba(15,40,65,.16)';
-  g.beginPath(); g.ellipse(s.x + 3, s.y + STONE_R + 7, STONE_R * 0.92, 8, 0, 0, 7); g.fill();
-  g.shadowColor = 'rgba(10,35,60,.45)'; g.shadowBlur = 13; g.shadowOffsetY = 6;
-  const body = g.createRadialGradient(s.x - 9, s.y - 11, 4, s.x, s.y, STONE_R + 3);
-  body.addColorStop(0, '#7d8fa0'); body.addColorStop(0.45, '#46586a');
-  body.addColorStop(0.8, '#24313f'); body.addColorStop(1, '#101922');
+  // Cast shadow thrown down-right by the arena lamps, layered so it
+  // darkens at the contact point and feathers out — the stone sits
+  // ON the ice with real height, not printed on it.
+  for (const [dx, dy, rx, ry, alpha] of [[10, STONE_R + 4, STONE_R * 1.02, 9, 0.14],
+                                         [6, STONE_R + 1, STONE_R * 0.94, 7.5, 0.20],
+                                         [3, STONE_R - 2, STONE_R * 0.82, 6, 0.26]]) {
+    g.fillStyle = `rgba(10,32,56,${alpha})`;
+    g.beginPath(); g.ellipse(s.x + dx, s.y + dy, rx, ry, 0, 0, 7); g.fill();
+  }
+  // Glossy-ice reflection: a faint team-tinted smear under the stone.
+  const refl = g.createRadialGradient(s.x, s.y + STONE_R + 3, 2, s.x, s.y + STONE_R + 3, STONE_R);
+  refl.addColorStop(0, s.team === 'red' ? 'rgba(217,43,43,.20)' : 'rgba(36,86,214,.20)');
+  refl.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = refl;
+  g.beginPath(); g.ellipse(s.x, s.y + STONE_R + 3, STONE_R * 0.9, 10, 0, 0, 7); g.fill();
+  g.shadowColor = 'rgba(8,28,50,.55)'; g.shadowBlur = 16;
+  g.shadowOffsetX = 5; g.shadowOffsetY = 9;
+  const body = g.createRadialGradient(s.x - 10, s.y - 13, 3, s.x + 3, s.y + 4, STONE_R + 5);
+  body.addColorStop(0, '#93a7ba'); body.addColorStop(0.38, '#55697c');
+  body.addColorStop(0.72, '#2c3c4c'); body.addColorStop(0.92, '#16222e');
+  body.addColorStop(1, '#0a121b');
   g.fillStyle = body; g.beginPath(); g.arc(s.x, s.y, STONE_R, 0, 7); g.fill();
-  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+  // Bevelled granite rim: lamp light on the upper-left edge, deep
+  // shade rolling off the lower-right — a turned stone, not a disc.
+  g.strokeStyle = 'rgba(230,242,252,.75)'; g.lineWidth = 3.5;
+  g.beginPath(); g.arc(s.x, s.y, STONE_R - 2, Math.PI * 0.92, Math.PI * 1.66); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.65)';
+  g.beginPath(); g.arc(s.x, s.y, STONE_R - 2, Math.PI * 0.02, Math.PI * 0.66); g.stroke();
+  g.strokeStyle = 'rgba(190,215,238,.28)'; g.lineWidth = 2;
+  g.beginPath(); g.arc(s.x, s.y, STONE_R - 5.5, Math.PI * 0.95, Math.PI * 1.6); g.stroke();
   // Granite speckle, fixed to the stone so it turns with the handle.
   g.save(); g.beginPath(); g.arc(s.x, s.y, STONE_R - 2, 0, 7); g.clip();
   g.translate(s.x, s.y); g.rotate(s.angle || 0);
@@ -292,10 +402,16 @@ export function drawStone(g, s, highlight) {
   g.beginPath(); g.arc(s.x, s.y, STONE_R - 1, 0, 7); g.stroke();
   g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = 4;         // running band
   g.beginPath(); g.arc(s.x, s.y, STONE_R - 5, 0, 7); g.stroke();
-  const cap = g.createRadialGradient(s.x - 6, s.y - 7, 2, s.x, s.y, 17);
-  cap.addColorStop(0, team.light); cap.addColorStop(0.55, team.main); cap.addColorStop(1, team.dark);
+  // Domed cap seated in a shadowed socket on top of the granite.
+  g.fillStyle = 'rgba(0,0,0,.45)';
+  g.beginPath(); g.ellipse(s.x + 1.5, s.y + 3, 16.5, 15, 0, 0, 7); g.fill();
+  const cap = g.createRadialGradient(s.x - 7, s.y - 9, 2, s.x + 2, s.y + 3, 18);
+  cap.addColorStop(0, team.light); cap.addColorStop(0.5, team.main); cap.addColorStop(1, team.dark);
   g.fillStyle = cap; g.beginPath(); g.arc(s.x, s.y, 15.5, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 1.5; g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2;
+  g.beginPath(); g.arc(s.x, s.y, 14.5, Math.PI * 0.95, Math.PI * 1.6); g.stroke();
+  g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = 1.5;
+  g.beginPath(); g.arc(s.x, s.y, 15.5, 0, 7); g.stroke();
   g.save(); g.translate(s.x, s.y); g.rotate(s.angle);        // polished handle
   g.shadowColor = 'rgba(0,0,0,.4)'; g.shadowBlur = 5; g.shadowOffsetY = 3;
   const grip = g.createLinearGradient(-5, 0, 5, 0);
@@ -304,8 +420,10 @@ export function drawStone(g, s, highlight) {
   g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
   g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(-2.2, -13, 2.4, 24);
   g.restore();
-  g.fillStyle = 'rgba(255,255,255,.8)';                       // specular kiss
-  g.beginPath(); g.ellipse(s.x - 11, s.y - 14, 8, 4.5, -0.7, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.9)';                       // specular kiss
+  g.beginPath(); g.ellipse(s.x - 11, s.y - 15, 9, 5, -0.7, 0, 7); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.35)';                      // lamp bounce, lower rim
+  g.beginPath(); g.ellipse(s.x + 9, s.y + 16, 10, 4, -0.5, 0, 7); g.fill();
   if (highlight) {                                            // counting stone
     g.strokeStyle = '#ffd23e'; g.lineWidth = 5;
     g.beginPath(); g.arc(s.x, s.y, STONE_R + 7, 0, 7); g.stroke();
@@ -409,13 +527,19 @@ function pips(g, x, y, team, left, total, r = 8, gap = 21) {
 // row with carving charges, the per-end score strip and stones left.
 export function drawHud(g, m, turn) {
   g.save();
-  g.fillStyle = '#0d2438'; g.fillRect(0, 0, W, 132);
+  const hudBg = g.createLinearGradient(0, 0, 0, 136);
+  hudBg.addColorStop(0, '#122e47'); hudBg.addColorStop(1, '#081a2b');
+  g.fillStyle = hudBg; g.fillRect(0, 0, W, 132);
+  g.shadowColor = 'rgba(255,190,40,.8)'; g.shadowBlur = 9;
   g.fillStyle = '#ffd23e'; g.fillRect(0, 132, W, 4);
+  g.shadowColor = 'transparent'; g.shadowBlur = 0;
   g.textAlign = 'left'; g.fillStyle = '#fff';
   g.font = '900 29px system-ui,sans-serif';
   g.fillText('GROOVEWRIGHT CURLING', 32, 42);
   g.font = '600 15px system-ui,sans-serif'; g.fillStyle = '#bcd6ea';
   g.fillText('Sweep carves gold — it bends the next stone', 33, 68);
+  g.font = '800 12px system-ui,sans-serif'; g.fillStyle = '#ffd23e';
+  g.fillText('8 ENDS · 3 CPU SKIPS · 3 MODES', 33, 86);
   // Carving charges: the price, always visible.
   g.font = '800 14px system-ui,sans-serif'; g.fillStyle = '#ffd23e';
   g.fillText('CARVE CHARGES', 33, 98);
