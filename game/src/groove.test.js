@@ -3,7 +3,7 @@
 // groove bends the carving team's own later stones, not just the CPU's.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOUSE, HACK, CARVE_CHARGES, GROOVE_RADIUS, makeRng } from './config.js';
+import { HOUSE, HACK, SHEET, STONE_R, CARVE_CHARGES, GROOVE_RADIUS, makeRng } from './config.js';
 import { newStone, stepStone, collideStones, cullStones, anyMoving, carveGroove, grooveSteer, speed } from './physics.js';
 import { newMatch, nextThrower, finishEnd, scoreEnd, cpuCall, releaseVelocity, spendCharge, canCarve, stonesLeft, stoneAccounting, MODES, SKIPS } from './rules.js';
 
@@ -231,4 +231,66 @@ test('shot 02 price: own groove bends the draw wide, counts and charges klop', (
   assert.equal(m.charges.red, 1, 'red carve charges left 1/3');
   assert.equal(m.charges.blue, 2, 'blue carve charges left 2/3');
   assert.equal(m.skip.name, 'MILO MOSS', 'CPU skip differs from the cover (Vera Vane)');
+});
+
+test('shot 03 takeout: blue knocked out of the house, red takes its place, counts klop', () => {
+  // Exact ?shot=takeout sequence from main.js (end 6 vs Vera Vane,
+  // hammer red, blue throws first), hero frozen mid-slide once the
+  // struck blue shot stone is 190px from the button.
+  const st = [], gr = [];
+  const blueShot = sim(st, gr, 'blue', 988, 418, 72, 1);            // blue on the button
+  const dBefore = Math.hypot(blueShot.x - HOUSE.x, blueShot.y - HOUSE.y);
+  sim(st, gr, 'red', 880, 300, 56, 1, s => s.x > 430 && s.x < 820); // carve top groove
+  sim(st, gr, 'blue', 820, 540, 58, -1);                            // blue guard low
+  sim(st, gr, 'red', 800, 610, 56, -1, s => s.x > 450 && s.x < 720);// carve low groove
+  sim(st, gr, 'blue', 1050, 540, 73, 1);                            // blue backs the house
+  sim(st, gr, 'red', 850, 330, 59, 1);                              // red guard top
+  sim(st, gr, 'blue', 790, 275, 57, 1);                             // blue guard top
+  const hero = sim(st, gr, 'red', 988, 485, 90, 1, s => s.x < 760, null,
+    () => Math.hypot(blueShot.x - HOUSE.x, blueShot.y - HOUSE.y) > 190);
+  const dBlue = Math.hypot(blueShot.x - HOUSE.x, blueShot.y - HOUSE.y);
+  const dHero = Math.hypot(hero.x - HOUSE.x, hero.y - HOUSE.y);
+  const outward = (blueShot.vx * (blueShot.x - HOUSE.x) +
+                   blueShot.vy * (blueShot.y - HOUSE.y)) / dBlue;
+  // Charges actually spent by the carving throws above: red 3, blue 0.
+  const m = newMatch(MODES[0], SKIPS[0]);
+  spendCharge(m, 'red'); spendCharge(m, 'red'); spendCharge(m, 'red');
+  m.thrown = { red: 4, blue: 4 };
+  console.log(`shot03: blue (${blueShot.x.toFixed(0)},${blueShot.y.toFixed(0)}) dButton=${dBefore.toFixed(0)}->${dBlue.toFixed(0)} ` +
+    `sp=${speed(blueShot).toFixed(0)} outward=${outward.toFixed(0)} hero (${hero.x.toFixed(0)},${hero.y.toFixed(0)}) ` +
+    `dButton=${dHero.toFixed(0)} sp=${speed(hero).toFixed(0)} grooves red=${gr.filter(g => g.team === 'red').length} ` +
+    `charges red=${m.charges.red} blue=${m.charges.blue}`);
+  // The hit is real: blue sat on the button, now flies fully clear of
+  // the house (centre beyond ring + stone radius), still fast, moving
+  // away from the button, and still wholly on the sheet.
+  assert.ok(dBefore <= HOUSE.button, `blue shot stone starts on the button (${dBefore.toFixed(0)}px)`);
+  assert.ok(dBlue > HOUSE.r12 + STONE_R, `blue knocked fully out of the house (${dBlue.toFixed(0)}px)`);
+  assert.ok(speed(blueShot) > 100, `blue still flying (${speed(blueShot).toFixed(0)}px/s)`);
+  assert.ok(outward > 80, `blue moving away from the button (${outward.toFixed(0)}px/s)`);
+  assert.ok(blueShot.x + STONE_R < SHEET.x + SHEET.w && blueShot.y - STONE_R > SHEET.y,
+    'blue wholly on the sheet, not clipped by the boards');
+  assert.equal(blueShot.dead, false, 'blue not removed at the frozen frame');
+  // Red takes its place: stopped/slow inside the red ring, and no
+  // other stone is moving or dead — one clean hit, no chain chaos.
+  assert.ok(dHero <= HOUSE.r4, `red stops in the red ring where blue sat (${dHero.toFixed(0)}px)`);
+  assert.ok(speed(hero) < 40, `red shooter settled (${speed(hero).toFixed(0)}px/s)`);
+  for (const s of st) {
+    assert.equal(s.dead, false, `${s.team} stone on sheet`);
+    if (s !== blueShot && s !== hero)
+      assert.ok(speed(s) <= 4, `bystander ${s.team} stone at rest (${speed(s).toFixed(0)}px/s)`);
+  }
+  assert.ok(gr.filter(g => g.team === 'red').length >= 40, 'red grooves in the ice');
+  // Stone accounting klop at the frozen frame, charges as spent.
+  assert.deepEqual(stoneAccounting(m, st, 'red'),
+    { thrown: 4, onSheet: 4, removed: 0, left: 4, total: 8 });
+  assert.deepEqual(stoneAccounting(m, st, 'blue'),
+    { thrown: 4, onSheet: 4, removed: 0, left: 4, total: 8 });
+  for (const team of ['red', 'blue']) {
+    const a = stoneAccounting(m, st, team);
+    assert.equal(a.thrown, a.onSheet + a.removed, `${team}: thrown = onSheet + removed`);
+    assert.equal(a.thrown + a.left, a.total, `${team}: thrown + left = 8`);
+  }
+  assert.equal(m.charges.red, 0, 'red carve charges spent 3/3');
+  assert.equal(m.charges.blue, 3, 'blue carve charges untouched 3/3');
+  assert.equal(m.skip.name, 'VERA VANE', 'CPU skip is the takeout artist');
 });

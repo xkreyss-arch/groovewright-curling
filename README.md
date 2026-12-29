@@ -19,7 +19,9 @@ Carving is rationed to **3 charges per team per end** (shown in the
 HUD): sweep with no charges left and you save speed but cut no groove.
 Grooves melt and charges refill between ends. While a stone slides, a
 dashed "straight throw" ghost shows where it would have gone with no
-groove, next to the solid trail of where it actually went.
+groove, next to the solid trail of where it actually went. A take-out
+leaves the struck stone's recorded motion trail and an OUT tag on it
+while it flies, so which stone was knocked out reads at a glance.
 
 ## Modes and CPU skips
 

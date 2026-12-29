@@ -118,7 +118,7 @@ export function drawGrooves(g, grooves, t) {
 // The ghost: the same throw simulated with no groove in the ice —
 // dashed, ending where it really would have stopped. The solid gold
 // trail is where the stone actually went. The gap IS the mechanic.
-export function drawGhostAndTrail(g, stone, ghostTrail, label = 'without groove: misses', mark = 'x') {
+export function drawGhostAndTrail(g, stone, ghostTrail, label = 'without groove: misses', mark = 'x', labelPos = null) {
   if (!stone || !stone.release) return;
   g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
   if (ghostTrail && ghostTrail.length > 1) {
@@ -141,8 +141,16 @@ export function drawGhostAndTrail(g, stone, ghostTrail, label = 'without groove:
       g.stroke();
     }
     g.font = '800 19px system-ui,sans-serif'; g.textAlign = 'center';
-    const lx = clamp(e.x, 250, 1080), ly = clamp(e.y - 34, 185, 620);
+    // A caller may park the label on empty ice (labelPos) instead of
+    // over the house; a dotted leader then ties it to the ghost's end.
+    const lx = labelPos ? labelPos.x : clamp(e.x, 250, 1080);
+    const ly = labelPos ? labelPos.y : clamp(e.y - 34, 185, 620);
     const lw = Math.max(224, g.measureText(label).width + 28);
+    if (labelPos) {
+      g.strokeStyle = 'rgba(18,45,75,.65)'; g.lineWidth = 2.5; g.setLineDash([2, 7]);
+      g.beginPath(); g.moveTo(lx - lw / 4, ly + 12); g.lineTo(e.x + 6, e.y - 14); g.stroke();
+      g.setLineDash([]);
+    }
     g.fillStyle = 'rgba(240,248,255,.92)'; roundRect(g, lx - lw / 2, ly - 23, lw, 32, 9); g.fill();
     g.strokeStyle = 'rgba(18,45,75,.5)'; g.lineWidth = 1.5; roundRect(g, lx - lw / 2, ly - 23, lw, 32, 9); g.stroke();
     g.fillStyle = '#12304e'; g.fillText(label, lx, ly);
@@ -195,6 +203,65 @@ export function drawImpact(g, impact) {
   g.font = '900 30px system-ui,sans-serif'; g.textAlign = 'center';
   g.lineWidth = 6; g.strokeStyle = 'rgba(6,20,34,.9)';
   g.strokeText('TAKEOUT!', 0, -62); g.fillStyle = '#ffd23e'; g.fillText('TAKEOUT!', 0, -62);
+  g.restore();
+}
+
+// The struck stone's real path since impact, recorded frame by frame
+// in stepSliding: fading ghost discs + speed lines behind it, and an
+// OUT tag pinned to it while it is still flying — so which stone was
+// knocked out, and which way, reads at a glance.
+export function drawStruckTrail(g, struck) {
+  if (!struck || !struck.stone || struck.stone.dead) return;
+  const s = struck.stone, trail = struck.trail || [];
+  const sp = Math.hypot(s.vx, s.vy);
+  g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+  const n = trail.length;
+  for (let i = 0; i < n; i++) {
+    const p = trail[i], f = n > 1 ? i / (n - 1) : 1;
+    g.fillStyle = s.team === 'blue'
+      ? `rgba(36,86,214,${(0.10 + 0.42 * f).toFixed(3)})`
+      : `rgba(217,43,43,${(0.10 + 0.42 * f).toFixed(3)})`;
+    g.beginPath(); g.arc(p.x, p.y, 9 + 14 * f, 0, 7); g.fill();
+    g.strokeStyle = s.team === 'blue' ? 'rgba(18,47,125,.55)' : 'rgba(143,20,20,.55)';
+    g.lineWidth = 2.5; g.beginPath(); g.arc(p.x, p.y, 9 + 14 * f, 0, 7); g.stroke();
+  }
+  if (n > 1) {
+    for (const [w, style] of [[13, 'rgba(255,255,255,.85)'],
+                              [7, s.team === 'blue' ? 'rgba(18,47,125,.98)' : 'rgba(143,20,20,.98)']]) {
+      g.strokeStyle = style; g.lineWidth = w; g.beginPath();
+      trail.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y));
+      g.lineTo(s.x, s.y); g.stroke();
+    }
+  }
+  if (sp > 60) {                       // speed lines trailing the stone
+    const dx = s.vx / sp, dy = s.vy / sp, px = -dy, py = dx;
+    for (const [w, style] of [[8, 'rgba(255,255,255,.9)'],
+                              [4, s.team === 'blue' ? 'rgba(18,47,125,.95)' : 'rgba(143,20,20,.95)']]) {
+      g.strokeStyle = style; g.lineWidth = w;
+      for (const off of [-18, 0, 18]) {
+        g.beginPath();
+        g.moveTo(s.x - dx * 32 + px * off, s.y - dy * 32 + py * off);
+        g.lineTo(s.x - dx * (82 - Math.abs(off)) + px * off,
+                 s.y - dy * (82 - Math.abs(off)) + py * off);
+        g.stroke();
+      }
+    }
+    // OUT tag above-left of the flying stone, arrow along its velocity.
+    const a = Math.atan2(s.vy, s.vx);
+    const arrow = Math.abs(a) < 0.39 ? '\u2192' : a < -0.39 && a > -1.18 ? '\u2197'
+      : a > 0.39 && a < 1.18 ? '\u2198' : a <= -1.18 && a > -1.96 ? '\u2191'
+      : a >= 1.18 && a < 1.96 ? '\u2193' : '\u2190';
+    const text = `${TEAMS[s.team].name} OUT ${arrow}`;
+    g.font = '900 21px system-ui,sans-serif'; g.textAlign = 'center';
+    const tw = g.measureText(text).width + 30;
+    const tx = clamp(s.x - 58, 150, 1224 - tw / 2 - 8), ty = clamp(s.y - 80, 196, 620);
+    g.strokeStyle = 'rgba(6,20,34,.75)'; g.lineWidth = 2.5; g.setLineDash([2, 7]);
+    g.beginPath(); g.moveTo(tx + tw / 4, ty + 14); g.lineTo(s.x - 10, s.y - 18); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = TEAMS[s.team].main; roundRect(g, tx - tw / 2, ty - 25, tw, 38, 10); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 2.5; roundRect(g, tx - tw / 2, ty - 25, tw, 38, 10); g.stroke();
+    g.fillStyle = '#fff'; g.fillText(text, tx, ty + 2);
+  }
   g.restore();
 }
 
@@ -393,14 +460,14 @@ export function drawHud(g, m, turn) {
   pips(g, 1124, 117, 'blue', stonesLeft(m, 'blue'), 8);
   g.restore();
 }
-export function drawHint(g, text) {
+export function drawHint(g, text, y = 656) {
   g.save();
   g.font = '700 19px system-ui,sans-serif';
   const w = Math.min(W - 120, g.measureText(text).width + 44);
-  g.fillStyle = 'rgba(10,32,52,.88)'; roundRect(g, 72, 656, w, 42, 21); g.fill();
-  g.strokeStyle = 'rgba(255,210,62,.8)'; g.lineWidth = 2; roundRect(g, 72, 656, w, 42, 21); g.stroke();
+  g.fillStyle = 'rgba(10,32,52,.88)'; roundRect(g, 72, y, w, 42, 21); g.fill();
+  g.strokeStyle = 'rgba(255,210,62,.8)'; g.lineWidth = 2; roundRect(g, 72, y, w, 42, 21); g.stroke();
   g.fillStyle = '#e8f2fa'; g.textAlign = 'left';
-  g.fillText(text, 94, 684, w - 40);
+  g.fillText(text, 94, y + 28, w - 40);
   g.restore();
 }
 // End banner sits bottom-left: the house and its gold-ringed counting
