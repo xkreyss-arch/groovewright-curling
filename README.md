@@ -1,23 +1,48 @@
-# GROOVEWRIGHT CURLING — Every Sweep You Brush Carves a Gold Groove That Bends the Next Stone
+# GROOVEWRIGHT — 8 ends, 16 stones/end, 3 modes, 3 CPU skips: sweep-carve gold grooves (3 charges/end) that bend later stones
 
-A complete top-down curling game for desktop Chrome, 8 ends, 8 stones per
-team per end (16 stones an end), hammer throws last, against a CPU skip
-who calls draws, guards and take-outs.
+A complete top-down curling game for desktop Chrome. 8 ends, 8 stones
+per team per end (16 stones an end), hammer throws last, big granite
+stones readable at thumbnail size, per-end score strip, stones-left and
+carving-charge pips always on the scoreboard.
 
-The twist: sweeping does more than keep a stone's speed. While you sweep
-beside your sliding stone, the brush **carves a glowing gold groove**
-into the ice along its path. Every later stone that crosses that groove
-is steered along it — so an early sweep can bend your hammer stone
-around a guard three throws later. Grooves melt between ends.
+The twist, and its price: sweeping does more than keep a stone's speed.
+While you sweep beside your sliding stone, the brush **carves a glowing
+gold groove** into the ice along its path. Every later stone that
+crosses that groove is steered along it — **your own stones included**,
+so a groove cut for your hammer stone can also bend it into trouble.
+Carving is rationed to **3 charges per team per end** (shown in the
+HUD): sweep with no charges left and you save speed but cut no groove.
+Grooves melt and charges refill between ends. While a stone slides, a
+dashed "straight throw" ghost shows where it would have gone with no
+groove, next to the solid trail of where it actually went.
+
+## Modes and CPU skips
+
+Menu (keys 1/2/3, Q/W/E, then START): **MATCH** 8 ends, **QUICK**
+3 ends, **TOURNAMENT** — 4-end matches up a ladder of all three CPU
+skips; beat one to face the next, lose and you are out. The skips call
+different games: **Vera Vane** the takeout artist smashes shot stone,
+**Milo Moss** the draw master draws around guards, **Ada Frost** the
+guard wall walls the house.
 
 ## Play
 
 Serve `game/` with any static server and open `index.html` (no network,
-no build step). Mouse aims, hold mouse/SPACE to charge power, release to
-throw. While your stone slides, hold mouse/SPACE and scrub the brush
+no build step). Mouse aims, hold mouse/SPACE to charge power, release
+to throw. While your stone slides, hold mouse/SPACE and scrub the brush
 beside it to sweep and carve. `A`/`D` sets the handle turn, arrow keys
-fine-aim, `R` restarts. Stones stopping short of the hog line are
-removed; only the closest team's stones to the button score each end.
+fine-aim, `M` menu, `R` restart. Stones stopping short of the hog line
+are removed; only the closest team's stones to the button score each
+end, ringed gold on the end banner (which never covers the house).
+
+Tests: `node --test game/src/groove.test.js` — proves charges run out
+and refill, a groove bends the carving team's own next stone (and the
+opponent's) against a no-groove control throw, take-out weight drives
+shot stone out, and the three skips call measurably different games.
+
+Screenshot states (`?shot=cover|menu|takeout|end`) are scripted throws
+through the real physics from a reachable scoreline; every HUD number
+is read from that match state.
 
 ## Hand-in
 

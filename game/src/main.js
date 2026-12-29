@@ -2,12 +2,16 @@
 // Aim with the mouse, hold to charge power, release to throw. While your
 // stone slides, sweep beside it (hold mouse / SPACE, scrub the brush):
 // sweeping keeps its speed AND carves a gold groove into the ice. Every
-// later stone crossing that groove bends along it — plan the groove now,
-// ride it with the hammer stone later. A/D sets the handle turn.
-import { W, H, HOUSE, HACK, TEAMS, other, makeRng, clamp } from './config.js';
+// later stone crossing that groove bends along it — your own stones
+// included. Carving is rationed: 3 charges per team per end, shown in
+// the HUD; sweep with no charges left and you save speed but cut no
+// groove. Modes: MATCH 8 ends, QUICK 3, TOURNAMENT ladder vs 3 CPU
+// skips (Vera the takeout artist, Milo the draw master, Ada the guard
+// wall). A/D sets the handle turn, M returns to the menu.
+import { W, H, HOUSE, HACK, TEAMS, makeRng, clamp } from './config.js';
 import { newStone, stepStone, collideStones, cullStones, anyMoving, carveGroove, grooveSteer, speed } from './physics.js';
-import { newMatch, nextThrower, finishEnd, scoreEnd, cpuCall, releaseVelocity } from './rules.js';
-import { drawSheet, drawGrooves, drawStone, drawBrush, drawAim, drawHud, drawHint, drawBanner } from './render.js';
+import { newMatch, nextThrower, finishEnd, cpuCall, releaseVelocity, spendCharge, canCarve, MODES, SKIPS } from './rules.js';
+import { drawSheet, drawGrooves, drawStone, drawBrush, drawAim, drawHud, drawHint, drawBanner, drawMenu, drawGhostAndTrail, drawRideTag, drawImpact, MENU_START } from './render.js';
 
 const canvas = document.getElementById('sheet');
 const g = canvas.getContext('2d');
@@ -15,56 +19,111 @@ const params = new URLSearchParams(location.search);
 const rng = makeRng(Number(params.get('seed')) || 7);
 
 const S = {
-  m: newMatch(), stones: [], grooves: [], thrownStone: null,
+  m: newMatch(), stones: [], grooves: [], thrownStone: null, throwSeq: 0,
   aim: { x: HOUSE.x, y: HOUSE.y }, power: 72, charging: false, chargeDir: 1,
   spin: 1, mouse: { x: 700, y: 300, down: false }, keys: {},
   brush: { x: 700, y: 300, angle: -0.6, trail: [] },
   sweeping: false, aiTimer: 0, banner: null, hint: '', time: 0, lastResult: null,
+  impact: null, ride: 0, selMode: 0, selSkip: 0,
 };
-S.m.turn = nextThrower(S.m);
+S.m.phase = 'menu';
+S.hint = 'Pick a mode (1/2/3) and a CPU skip (Q/W/E) — 3 carve charges per end, grooves bend your stones too';
 
+function startMatch(modeIdx, skipIdx, stage = 0) {
+  S.selMode = modeIdx; S.selSkip = skipIdx;
+  S.m = newMatch(MODES[modeIdx], SKIPS[skipIdx], stage);
+  S.stones = []; S.grooves = []; S.banner = null; S.impact = null; S.lastResult = null;
+  S.m.turn = nextThrower(S.m);
+  S.hint = S.m.turn === 'red'
+    ? 'Your stone: mouse aims, hold to charge power, release to throw — A/D handle turn'
+    : `${S.m.skip.name} throws first — watch the house, plan your groove`;
+  if (S.m.turn === 'blue') S.aiTimer = 1.1;
+}
 function throwStone(team, tx, ty, power, spin) {
   const s = newStone(team, HACK.x + 24, HACK.y);
   const v = releaseVelocity(HACK, tx, ty, power, spin);
   s.vx = v.vx; s.vy = v.vy; s.spin = spin; s.moving = true; s.touched = false;
-  S.stones.push(s); S.thrownStone = s;
+  s.throwId = ++S.throwSeq; s.carveActive = false; s.impacted = false;
+  s.release = { x: s.x, y: s.y, vx: v.vx, vy: v.vy }; s.trail = [{ x: s.x, y: s.y }];
+  S.stones.push(s); S.thrownStone = s; S.ride = 0;
   S.m.thrown[team]++; S.m.phase = 'sliding';
   S.hint = team === 'red'
-    ? 'SWEEP! Hold mouse / SPACE and scrub beside the stone — carve a gold groove for the next one'
-    : 'CPU stone sliding — watch where it stops, then plan your groove';
+    ? (canCarve(S.m, 'red')
+        ? 'SWEEP! Hold mouse / SPACE beside the stone — carve a gold groove (uses 1 charge)'
+        : 'No carve charges left this end — sweeping saves speed but cuts no groove')
+    : `${S.m.skip.name} stone sliding — it rides any groove it crosses, yours too`;
+}
+// One physics step of a sliding throw, shared by live play and the
+// scripted screenshot states so both obey exactly the same rules.
+function stepSliding(dt, sweeping) {
+  const t = S.thrownStone;
+  S.sweeping = !!sweeping;
+  for (const s of S.stones) {
+    if (s.dead) continue;
+    // Every stone rides every older groove, own team included. Only the
+    // fresh track under the carving stone itself is skipped.
+    const ride = grooveSteer(S.grooves, s, dt, s === t ? t.throwId : -1);
+    if (s === t) S.ride = ride;
+    stepStone(s, dt, sweeping && s === t);
+    if (sweeping && s === t && speed(s) > 40) {
+      if (!s.carveActive && spendCharge(S.m, s.team)) s.carveActive = true;
+      if (s.carveActive) carveGroove(S.grooves, s, s.throwId);
+    }
+  }
+  if (t && (!t.trail.length || Math.hypot(t.x - t.trail[t.trail.length - 1].x, t.y - t.trail[t.trail.length - 1].y) > 9))
+    t.trail.push({ x: t.x, y: t.y });
+  if (collideStones(S.stones) > 0) {
+    for (const s of S.stones) if (speed(s) > 4) s.touched = true;
+    const struck = S.stones.find(s => s !== t && !s.dead && speed(s) > 85);
+    if (t && struck && !t.impacted) {
+      t.impacted = true;
+      S.impact = { x: (t.x + struck.x) / 2, y: (t.y + struck.y) / 2, until: S.time + 1.6 };
+    }
+  }
 }
 function settleTurn() {
   cullStones(S.stones, S.thrownStone);
-  S.thrownStone = null; S.sweeping = false;
+  S.thrownStone = null; S.sweeping = false; S.ride = 0;
   const next = nextThrower(S.m);
   if (next) {
     S.m.turn = next; S.m.phase = 'aim'; S.power = 72;
     S.hint = next === 'red'
       ? 'Your stone: mouse aims, hold to charge power, release to throw — A/D handle turn'
-      : 'CPU skip is calling the shot…';
+      : `${S.m.skip.name} is calling the shot…`;
     if (next === 'blue') S.aiTimer = 1.1;
   } else {
     const r = finishEnd(S.m, S.stones);
     S.lastResult = r;
     if (S.m.phase === 'matchEnd') {
-      S.banner = { title: S.m.winner === 'draw' ? 'MATCH DRAWN' : `${TEAMS[S.m.winner].name} WINS THE MATCH`,
+      const tourney = S.m.mode.id === 'tournament';
+      const advance = tourney && S.m.winner === 'red' && S.m.stage < SKIPS.length - 1;
+      S.banner = { title: S.m.winner === 'draw' ? 'MATCH DRAWN'
+          : S.m.winner === 'red' ? 'YOU WIN THE MATCH' : `${S.m.skip.name} WINS`,
         lines: [`Final score  RED ${S.m.score.red} — ${S.m.score.blue} BLUE`,
                 `Ends: ${S.m.endScores.map(e => `${e.red}-${e.blue}`).join('  ')}`,
-                'Press R for a rematch'] };
+                'Counting stones ringed gold',
+                advance ? `Click: face ${SKIPS[S.m.stage + 1].name} next` : 'Click: back to menu'] };
     } else {
       S.banner = { title: r.team ? `${TEAMS[r.team].name} SCORES ${r.points}` : 'BLANK END',
         lines: [`Score  RED ${S.m.score.red} — ${S.m.score.blue} BLUE`,
-                `Hammer next end: ${TEAMS[S.m.hammer].name}`,
-                'Click or press SPACE for the next end — grooves melt between ends'] };
+                `Hammer next end: ${TEAMS[S.m.hammer].name} · charges refilled`,
+                'Counting stones ringed gold',
+                'Click / SPACE: next end — grooves melt'] };
     }
-    S.hint = '';
+    S.hint = 'End complete: closest stones to the button score';
   }
 }
 function startNextEnd() {
-  S.stones = []; S.grooves = []; S.banner = null; S.m.phase = 'aim';
+  S.stones = []; S.grooves = []; S.banner = null; S.impact = null; S.m.phase = 'aim';
   S.m.turn = nextThrower(S.m);
-  S.hint = S.m.turn === 'red' ? 'Your stone: mouse aims, hold to charge, release to throw' : 'CPU throws first this end…';
+  S.hint = S.m.turn === 'red' ? 'Your stone: mouse aims, hold to charge, release to throw'
+    : `${S.m.skip.name} throws first this end…`;
   if (S.m.turn === 'blue') S.aiTimer = 1.0;
+}
+function afterMatch() {
+  const advance = S.m.mode.id === 'tournament' && S.m.winner === 'red' && S.m.stage < SKIPS.length - 1;
+  if (advance) startMatch(2, S.m.stage + 1, S.m.stage + 1);
+  else { S.m.phase = 'menu'; S.banner = null; S.hint = 'Pick a mode (1/2/3) and a CPU skip (Q/W/E) — 3 carve charges per end'; }
 }
 function update(dt) {
   S.time += dt;
@@ -82,28 +141,18 @@ function update(dt) {
     if (S.power >= 100) { S.power = 100; S.chargeDir = -1; }
     if (S.power <= 8) { S.power = 8; S.chargeDir = 1; }
   }
-  // Brush follows the mouse; its trail is the pale swept path on the ice.
   S.brush.x += (S.mouse.x - S.brush.x) * Math.min(1, dt * 14);
   S.brush.y += (S.mouse.y - S.brush.y) * Math.min(1, dt * 14);
   S.brush.trail.push({ x: S.brush.x, y: S.brush.y });
   if (S.brush.trail.length > 14) S.brush.trail.shift();
-
   if (m.phase === 'sliding') {
     const t = S.thrownStone;
-    const nearBrush = t && Math.hypot(S.brush.x - t.x, S.brush.y - t.y) < 120;
+    const nearBrush = t && Math.hypot(S.brush.x - t.x, S.brush.y - t.y) < 130;
     const playerSweeps = t && t.team === 'red' && (S.mouse.down || S.keys[' ']) && nearBrush;
     const cpuSweeps = t && t.team === 'blue' && speed(t) > 60 && t.x < HOUSE.x - 60;
-    S.sweeping = !!(playerSweeps || cpuSweeps);
-    if (cpuSweeps) { S.brush.x = t.x + 34; S.brush.y = t.y - 40; S.brush.angle = -0.5 + Math.sin(S.time * 16) * 0.35; }
+    if (cpuSweeps) { S.brush.x = t.x + 40; S.brush.y = t.y - 46; S.brush.angle = -0.5 + Math.sin(S.time * 16) * 0.35; }
     if (playerSweeps) S.brush.angle = -0.6 + Math.sin(S.time * 18) * 0.4;
-    for (const s of S.stones) {
-      if (s.dead) continue;
-      const carving = S.sweeping && s === t;
-      if (!carving) grooveSteer(S.grooves, s, dt);
-      stepStone(s, dt, carving);
-      if (carving && speed(s) > 40) carveGroove(S.grooves, s);
-    }
-    if (collideStones(S.stones) > 0) for (const s of S.stones) if (speed(s) > 4) s.touched = true;
+    stepSliding(dt, !!(playerSweeps || cpuSweeps));
     if (!anyMoving(S.stones)) settleTurn();
   }
 }
@@ -111,19 +160,23 @@ function draw() {
   drawSheet(g);
   drawGrooves(g, S.grooves, S.time);
   // Stones still to throw wait in racks behind the hack.
-  for (const [team, y] of [['red', 588], ['blue', 202]]) {
+  for (const [team, y] of [['red', 598], ['blue', 190]]) {
     const left = 8 - S.m.thrown[team];
     for (let i = 0; i < left; i++)
-      drawStone(g, { team, x: 120 + i * 40, y, angle: i * 0.7, dead: false }, false);
+      drawStone(g, { team, x: 100 + i * 52, y, angle: i * 0.7, dead: false }, false);
   }
+  if (S.m.phase === 'sliding') drawGhostAndTrail(g, S.thrownStone);
   const counting = (S.m.phase === 'endBreak' || S.m.phase === 'matchEnd') && S.lastResult
     ? S.lastResult.counting : [];
   for (const s of S.stones) drawStone(g, s, counting.includes(s));
   if (S.m.phase === 'aim' && S.m.turn === 'red') drawAim(g, S.aim, S.power, S.spin, 'red');
   if (S.m.phase === 'sliding') drawBrush(g, S.brush, S.sweeping, S.time);
-  drawHud(g, S.m, S.grooves, S.m.phase === 'aim' || S.m.phase === 'sliding' ? S.m.turn : null);
-  drawHint(g, S.hint || 'Mouse aims · hold to charge · release to throw · sweep to carve a groove · A/D turn');
+  if (S.m.phase === 'sliding' && S.ride > 0.25) drawRideTag(g, S.thrownStone);
+  if (S.impact && S.time < S.impact.until) drawImpact(g, S.impact);
+  drawHud(g, S.m, S.m.phase === 'aim' || S.m.phase === 'sliding' ? S.m.turn : null);
+  drawHint(g, S.hint || 'Mouse aims · hold to charge · release to throw · sweep to carve · A/D turn');
   if (S.banner) drawBanner(g, S.banner.title, S.banner.lines);
+  if (S.m.phase === 'menu') drawMenu(g, S.selMode, S.selSkip);
 }
 
 // ---- input -------------------------------------------------------------
@@ -138,7 +191,14 @@ canvas.addEventListener('mousemove', e => {
 });
 canvas.addEventListener('mousedown', e => {
   const p = toCanvas(e); S.mouse.x = p.x; S.mouse.y = p.y; S.mouse.down = true;
+  if (S.m.phase === 'menu') {
+    if (p.x >= MENU_START.x && p.x <= MENU_START.x + MENU_START.w &&
+        p.y >= MENU_START.y && p.y <= MENU_START.y + MENU_START.h)
+      startMatch(S.selMode, S.selSkip);
+    return;
+  }
   if (S.m.phase === 'endBreak') { startNextEnd(); return; }
+  if (S.m.phase === 'matchEnd') { afterMatch(); return; }
   if (S.m.phase === 'aim' && S.m.turn === 'red') { S.charging = true; S.power = 8; S.chargeDir = 1; }
 });
 addEventListener('mouseup', () => {
@@ -148,13 +208,24 @@ addEventListener('mouseup', () => {
   S.charging = false;
 });
 addEventListener('keydown', e => {
-  S.keys[e.key.toLowerCase()] = true;
-  if (e.key === 'a' || e.key === 'A') S.spin = -1;
-  if (e.key === 'd' || e.key === 'D') S.spin = 1;
-  if (e.key === 'r' || e.key === 'R') location.reload();
-  if (e.key === ' ') {
+  const k = e.key.toLowerCase();
+  S.keys[k] = true;
+  if (S.m.phase === 'menu') {
+    if (k >= '1' && k <= '3') S.selMode = Number(k) - 1;
+    if (k === 'q') S.selSkip = 0;
+    if (k === 'w') S.selSkip = 1;
+    if (k === 'e') S.selSkip = 2;
+    if (k === 'enter' || k === ' ') { e.preventDefault(); startMatch(S.selMode, S.selSkip); }
+    return;
+  }
+  if (k === 'a') S.spin = -1;
+  if (k === 'd') S.spin = 1;
+  if (k === 'm') { S.m.phase = 'menu'; S.banner = null; }
+  if (k === 'r') startMatch(S.selMode, S.selSkip, S.m.stage);
+  if (k === ' ') {
     e.preventDefault();
     if (S.m.phase === 'endBreak') startNextEnd();
+    else if (S.m.phase === 'matchEnd') afterMatch();
     else if (S.m.phase === 'aim' && S.m.turn === 'red' && !S.charging) { S.charging = true; S.power = 8; S.chargeDir = 1; }
   }
   const step = 14;
@@ -170,70 +241,86 @@ addEventListener('keyup', e => {
   }
 });
 
-// ---- deterministic demo states for screenshots (?shot=cover|aim|takeout|end)
-// Each is a real mid-match state rendered by the same draw path; HUD
-// numbers come from the match state, never typed onto the picture.
-function place(team, x, y, vx = 0, vy = 0) {
-  const s = newStone(team, x, y); s.vx = vx; s.vy = vy; s.moving = vx !== 0 || vy !== 0;
-  s.angle = (x * 7 + y) % 3; S.stones.push(s); return s;
+// ---- scripted screenshot states (?shot=cover|menu|takeout|end) --------
+// Honest construction: the scoreline of finished ends is set as match
+// state (a reachable score, hammer consistent with who scored last),
+// then every stone on the sheet is thrown through the real throwStone +
+// stepSliding physics with scripted aim/power/sweep inputs. HUD numbers
+// are read from that state, never typed onto the picture.
+function setHistory(endScores, hammer) {
+  S.m.endScores = endScores;
+  S.m.score = { red: endScores.reduce((a, e) => a + e.red, 0),
+                blue: endScores.reduce((a, e) => a + e.blue, 0) };
+  S.m.end = endScores.length + 1;
+  S.m.hammer = hammer;
+  S.m.thrown = { red: 0, blue: 0 };
+  S.m.charges = { red: 3, blue: 3 };
+  S.m.turn = nextThrower(S.m); S.m.phase = 'aim';
 }
-function grooveArc(x0, y0, cx, cy, x1, y1, team) {
-  for (let i = 0; i <= 44; i++) {
-    const t = i / 44, u = 1 - t;
-    const x = u * u * x0 + 2 * u * t * cx + t * t * x1;
-    const y = u * u * y0 + 2 * u * t * cy + t * t * y1;
-    const dx = 2 * u * (cx - x0) + 2 * t * (x1 - cx), dy = 2 * u * (cy - y0) + 2 * t * (y1 - cy);
-    const d = Math.hypot(dx, dy);
-    S.grooves.push({ x, y, dx: dx / d, dy: dy / d, team });
+function simThrow(team, tx, ty, power, spin, sweepFn = null, stopFn = null) {
+  throwStone(team, tx, ty, power, spin);
+  const t = S.thrownStone;
+  for (let i = 0; i < 1200; i++) {
+    S.time += 1 / 60;
+    const sweep = sweepFn ? sweepFn(t) : false;
+    if (sweep) {
+      S.brush = { x: t.x + 44, y: t.y - 50, angle: -0.7,
+        trail: [{ x: t.x - 40, y: t.y - 18 }, { x: t.x + 2, y: t.y - 36 }, { x: t.x + 44, y: t.y - 50 }] };
+    }
+    stepSliding(1 / 60, sweep);
+    if (stopFn && stopFn(t, i)) return t;      // freeze mid-slide for the shot
+    if (!anyMoving(S.stones)) break;
   }
+  settleTurn();
+  return t;
 }
 function setupShot(name) {
-  const m = S.m;
-  if (name === 'cover') {
-    m.end = 4; m.score = { red: 5, blue: 3 }; m.hammer = 'red';
-    m.thrown = { red: 6, blue: 7 }; m.turn = 'red'; m.phase = 'sliding';
-    grooveArc(430, 545, 760, 560, 975, 408, 'red');       // the carved bend
-    grooveArc(470, 250, 720, 235, 905, 300, 'blue');
-    place('blue', 958, 352); place('red', 1018, 430); place('blue', 1062, 330);
-    place('red', 930, 452); place('blue', 790, 300); place('red', 700, 470);
-    const hero = place('red', 838, 505, 150, -62);        // riding the groove in
-    hero.spin = 1; S.thrownStone = hero; S.sweeping = true;
-    S.brush = { x: 892, y: 438, angle: -0.9, trail: [{ x: 812, y: 486 }, { x: 852, y: 462 }, { x: 892, y: 438 }] };
-    S.hint = 'SWEEPING — the gold groove bends this stone around the guard, into the house';
-  } else if (name === 'aim') {
-    m.end = 2; m.score = { red: 2, blue: 2 }; m.hammer = 'blue';
-    m.thrown = { red: 3, blue: 3 }; m.turn = 'red'; m.phase = 'aim';
-    grooveArc(500, 300, 760, 270, 940, 345, 'red');
-    place('blue', 985, 388); place('red', 1040, 440); place('blue', 770, 330); place('red', 735, 455);
-    S.aim = { x: 972, y: 402 }; S.power = 72; S.spin = 1;
-    S.hint = 'Aim the draw to ride your groove past the guard — hold to charge, release to throw';
+  if (name === 'menu') {
+    S.selMode = 2; S.selSkip = 2;              // TOURNAMENT vs ADA FROST
+    S.m = newMatch(MODES[2], SKIPS[2]); S.m.phase = 'menu';
+    S.hint = 'Pick a mode (1/2/3) and a CPU skip (Q/W/E) — 3 carve charges per end, grooves bend your stones too';
+  } else if (name === 'cover') {
+    startMatch(0, 0);
+    setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 2 }, { red: 1, blue: 0 }], 'blue');
+    simThrow('red', 960, 270, 58, 1, s => s.x > 430);        // carve the arc (1 charge)
+    simThrow('blue', 820, 475, 60, -1);                      // guard low in front
+    simThrow('red', 900, 520, 62, 1);                        // draw low, no carve
+    simThrow('blue', 988, 394, 72, 1);                       // shot stone on the button
+    simThrow('red', 950, 330, 76, 1, () => true, s => s.x >= 915);  // hero rides groove
+    S.hint = 'Straight throw misses above the house — the groove bends it down onto shot stone';
   } else if (name === 'takeout') {
-    m.end = 6; m.score = { red: 6, blue: 6 }; m.hammer = 'red';
-    m.thrown = { red: 7, blue: 8 }; m.turn = 'red'; m.phase = 'sliding';
-    grooveArc(420, 255, 700, 240, 952, 360, 'red');
-    place('blue', 966, 378); place('blue', 1035, 452); place('red', 1085, 340);
-    place('red', 900, 300); place('blue', 760, 470);
-    const hero = place('red', 918, 362, 235, 26);         // hammer take-out
-    S.thrownStone = hero; S.sweeping = true;
-    S.brush = { x: 880, y: 310, angle: -0.4, trail: [{ x: 820, y: 330 }, { x: 852, y: 318 }, { x: 880, y: 310 }] };
-    S.hint = 'HAMMER STONE — take-out weight, riding the groove straight at shot stone';
+    startMatch(0, 0);
+    setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 1 }, { red: 1, blue: 0 },
+                { red: 0, blue: 2 }, { red: 0, blue: 1 }], 'red');
+    simThrow('blue', 988, 394, 72, 1);                       // blue shot stone
+    simThrow('red', 960, 270, 58, 1, s => s.x > 430);        // carve the arc
+    simThrow('blue', 820, 475, 60, -1);                      // blue guard low
+    let afterImpact = 0;
+    simThrow('red', 950, 440, 88, 1, () => true,
+      () => S.impact && ++afterImpact > 50);                 // freeze as blue exits
+    S.hint = 'HAMMER TAKEOUT — blue shot stone driven out of the house';
   } else if (name === 'end') {
-    m.end = 4; m.score = { red: 5, blue: 3 }; m.hammer = 'red';
-    m.thrown = { red: 8, blue: 8 }; m.turn = null; m.phase = 'sliding';
-    grooveArc(430, 545, 760, 560, 975, 408, 'red');
-    place('red', 978, 398); place('red', 1012, 432); place('blue', 940, 340);
-    place('blue', 1060, 455); place('red', 880, 470); place('blue', 770, 300);
-    const r = finishEnd(m, S.stones); S.lastResult = r;
-    S.banner = { title: r.team ? `${TEAMS[r.team].name} SCORES ${r.points}` : 'BLANK END',
-      lines: [`Score  RED ${m.score.red} — ${m.score.blue} BLUE`,
-              `Hammer next end: ${TEAMS[m.hammer].name}`,
-              'Counting stones ringed gold — click: next end'] };
-    S.hint = 'End complete: closest stones to the button score';
+    startMatch(0, 1);
+    setHistory([{ red: 2, blue: 0 }, { red: 0, blue: 1 }, { red: 1, blue: 0 },
+                { red: 0, blue: 2 }, { red: 2, blue: 0 }, { red: 0, blue: 1 },
+                { red: 0, blue: 1 }], 'red');
+    // Final end, all 16 stones thrown: CPU calls its own shots, red
+    // answers with draws, guards and take-outs, carving on 3 throws.
+    const redShots = [
+      [988, 420, 72, 1, false], [960, 270, 58, 1, true], [900, 475, 64, -1, false],
+      [988, 394, 86, 1, true], [1010, 440, 71, -1, false], [950, 330, 76, -1, true],
+      [988, 394, 88, -1, false], [988, 394, 72, 1, false],
+    ];
+    for (let i = 0; i < 8; i++) {
+      const call = cpuCall(S.m, S.stones, rng);
+      simThrow('blue', call.tx, call.ty, call.power, i % 2 ? -1 : 1, s => s.x < HOUSE.x - 60);
+      const [tx, ty, p, spin, carve] = redShots[i];
+      simThrow('red', tx, ty, p, spin, carve ? (s => s.x > 430) : null);
+    }
   }
 }
 const shot = params.get('shot');
 if (shot) setupShot(shot);
-else S.hint = 'Your stone: mouse aims, hold to charge power, release to throw — A/D handle turn';
 
 let last = performance.now();
 function frame(now) {

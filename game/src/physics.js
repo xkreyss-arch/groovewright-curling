@@ -10,21 +10,26 @@ export const speed = s => Math.hypot(s.vx, s.vy);
 
 // Carve one groove segment under the brush. Segments remember the
 // direction the swept stone was travelling: that is the bend they teach.
-export function carveGroove(grooves, stone) {
+export function carveGroove(grooves, stone, throwId = 0) {
   const sp = speed(stone);
   if (sp < 30) return;
   const last = grooves[grooves.length - 1];
   if (last && Math.hypot(last.x - stone.x, last.y - stone.y) < 15) return;
-  grooves.push({ x: stone.x, y: stone.y, dx: stone.vx / sp, dy: stone.vy / sp, team: stone.team });
+  grooves.push({ x: stone.x, y: stone.y, dx: stone.vx / sp, dy: stone.vy / sp, team: stone.team, src: throwId });
   if (grooves.length > 420) grooves.shift();
 }
 
 // A stone riding a groove is steered: its heading rotates toward the
 // groove direction and the polished track keeps its speed up.
-export function grooveSteer(grooves, stone, dt) {
+// Any stone can ride any groove — including one its own team carved on
+// an earlier throw, which is the price: your groove bends your stones
+// too. Only the fresh track under the carving stone itself is skipped
+// (src === skipSrc), or the cutter would steer itself in a runaway loop.
+export function grooveSteer(grooves, stone, dt, skipSrc = -1) {
   if (speed(stone) < 24) return 0;
-  let best = null, bestD = 30;
+  let best = null, bestD = 34;
   for (const g of grooves) {
+    if (g.src === skipSrc) continue;
     const d = Math.hypot(g.x - stone.x, g.y - stone.y);
     if (d < bestD) { bestD = d; best = g; }
   }
@@ -33,8 +38,8 @@ export function grooveSteer(grooves, stone, dt) {
   const pull = GROOVE_STEER * dt * (1 - bestD / 34);
   stone.vx += (best.dx * sp - stone.vx) * pull;
   stone.vy += (best.dy * sp - stone.vy) * pull;
-  stone.vx += best.dx * 14 * dt;          // polished ice: a little extra run
-  stone.vy += best.dy * 14 * dt;
+  stone.vx += best.dx * 6 * dt;           // polished ice: a little extra run
+  stone.vy += best.dy * 6 * dt;
   return 1 - bestD / 30;                  // 0..1, how deep in the groove
 }
 
