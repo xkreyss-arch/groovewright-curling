@@ -186,7 +186,7 @@ function drawShot3D(kind, snap, t) {
       ghost: [],
       branches: null,
       shout: '',
-      banner: '', // no banner: the leaving stone + trail say it
+      banner: 'TAKEOUT!', // the struck stone is mid-flight out of the house
       // No tag on the collision: the frame must read on its own.
       grooveTag: '',
       grooveTagAt: null,

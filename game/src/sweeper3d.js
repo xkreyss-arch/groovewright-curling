@@ -239,9 +239,13 @@ function buildBodyGeometry() {
   // so eyes and mouth (separate dark insets on the head bone) read.
   const headColor = (ring) => (theta) => {
     const f = frontness(theta);
-    if (ring >= 3 && f < 0.25) return C.hair;
-    if (ring >= 4 && f < 0.62) return C.hair;
-    if (ring >= 5) return C.hair;
+    // Hair lives on the back and crown only. The whole face front —
+    // brow, eyes, cheeks, mouth — is skin at every ring, so no dark
+    // band can cross the eyes (the old blindfold read).
+    if (ring >= 2 && f < -0.35) return C.hair;
+    if (ring >= 4 && f < 0.30) return C.hair;
+    if (ring >= 5 && f < 0.75) return C.hair;
+    if (ring >= 6) return C.hair;
     return C.skin;
   };
   const nose = (theta) => 1 + 0.06 * Math.max(0, frontness(theta)) ** 8;
@@ -312,9 +316,14 @@ export const TEAM_KIT = {
   red:  { jacket: 0xb01e24, jacketDark: 0x7d1218, accent: 0xd92b2b },
   blue: { jacket: 0x1d4fa1, jacketDark: 0x143a7a, accent: 0x2456d6 },
 };
-export function buildSweeper(team = 'red') {
+const SKINS = [0xf7cf9f, 0xc98d5f, 0xf2bd8d, 0xa9744c, 0xfbe0ba, 0xd9a878];
+const HAIRS = [0x2b1c12, 0x111111, 0x8a5a2b, 0xd9b36a, 0x5a5a5a, 0x3d2415];
+export function buildSweeper(team = 'red', variant = 0) {
   const kit = TEAM_KIT[team] || TEAM_KIT.red;
   C.jacket.setHex(kit.jacket); C.jacketDark.setHex(kit.jacketDark);
+  C.skin.setHex(SKINS[variant % SKINS.length]);
+  C.skinShadow.setHex(SKINS[variant % SKINS.length]).multiplyScalar(0.88);
+  C.hair.setHex(HAIRS[variant % HAIRS.length]);
   const { bones, skeleton, root } = buildSkeleton();
   const geometry = buildBodyGeometry();
   const material = new THREE.MeshStandardMaterial({
@@ -330,31 +339,51 @@ export function buildSweeper(team = 'red') {
   // Face insets on the head bone: two dark eyes with a white glint and
   // an open shouting mouth, sitting proud of the skin loft on the
   // face's front (+Z in bind pose) so they survive thumbnail size.
-  const faceDark = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: 0.55 });
-  const faceWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
-  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x7d1a1a, roughness: 0.6 });
+  // Basic materials: eyes/mouth must read at thumbnail size in any
+  // arena shadow — they are the expression, not lit geometry.
+  const faceDark = new THREE.MeshBasicMaterial({ color: 0x140d08 });
+  const faceWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x8f1d1d });
   for (const sx of [-1, 1]) {
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 12, 10), faceWhite);
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 10), faceWhite);
     white.scale.set(1, 1.25, 0.55);
-    white.position.set(sx * 0.033, 0.018, 0.080);
+    white.position.set(sx * 0.034, 0.016, 0.082);
     bones.head.add(white);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 10, 8), faceDark);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), faceDark);
     pupil.scale.set(1, 1.3, 0.6);
-    pupil.position.set(sx * 0.033, 0.016, 0.089);
+    pupil.position.set(sx * 0.034, 0.014, 0.093);
     bones.head.add(pupil);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.007, 0.008), faceDark);
-    brow.position.set(sx * 0.033, 0.047, 0.082);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.006, 0.008), faceDark);
+    brow.position.set(sx * 0.034, 0.052, 0.080);
     brow.rotation.z = sx * -0.18;
     bones.head.add(brow);
   }
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.017, 14, 10), mouthMat);
-  mouth.scale.set(1.15, 0.85, 0.5);
-  mouth.position.set(0, -0.048, 0.082);
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.021, 14, 10), mouthMat);
+  mouth.scale.set(1.25, 0.95, 0.5);
+  mouth.position.set(0, -0.050, 0.084);
   bones.head.add(mouth);
-  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.007, 0.006), faceWhite);
-  teeth.position.set(0, -0.040, 0.089);
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.008, 0.006), faceWhite);
+  teeth.position.set(0, -0.041, 0.092);
   bones.head.add(teeth);
 
+  // Hair styles differ per player: bun, team cap, or plain crown.
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: HAIRS[variant % HAIRS.length], roughness: 0.85 });
+  if (variant % 3 === 1) {
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), hairMat);
+    bun.position.set(0, 0.105, -0.055);
+    bones.head.add(bun);
+  } else if (variant % 3 === 2) {
+    const capMat = new THREE.MeshStandardMaterial({ color: kit.jacket, roughness: 0.8 });
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 10, 0, Math.PI * 2, 0, 1.15), capMat);
+    cap.position.set(0, 0.028, -0.004);
+    cap.scale.set(1, 0.82, 1.08);
+    bones.head.add(cap);
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.008, 0.07), capMat);
+    brim.position.set(0, 0.062, 0.105);
+    brim.rotation.x = 0.18;
+    bones.head.add(brim);
+  }
   const stats = {
     arms: 2, legs: 2,
     bones: BONE_NAMES.length,
@@ -508,7 +537,7 @@ export function buildSweeper(team = 'red') {
     bones.chest.rotation.z = base.chest.z + s * 0.05;
     bones.chest.rotation.x = base.chest.x + Math.abs(s) * 0.02;
     bones.head.rotation.z = base.head.z - s * 0.03;
-    bones.head.rotation.x = base.head.x + 0.38; // eyes down on the stone
+    bones.head.rotation.x = base.head.x + 0.16; // eyes on the stone, face still reads
     bones.neck.rotation.x = base.neck.x + 0.18;
     const spec = {
       ...GRIPS.sweep,
@@ -543,7 +572,7 @@ export function buildSweeper(team = 'red') {
       bones.spine.rotation.x = -0.50 + breathe;
       bones.chest.rotation.x = -0.38;
       bones.neck.rotation.x = -0.34;
-      bones.head.rotation.set(-0.30, 0, 0);
+      bones.head.rotation.set(-0.06, 0, 0);
       const spec = {
         ...GRIPS.celebrate,
         L: [GRIPS.celebrate.L[0], GRIPS.celebrate.L[1] + bounce, GRIPS.celebrate.L[2]],

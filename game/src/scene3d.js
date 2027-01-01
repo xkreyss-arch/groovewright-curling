@@ -123,7 +123,7 @@ function dashedRibbon(points, width, color, y) {
 
 // Deterministic ice spray: white chips kicked up behind a sliding
 // stone and under the brush pads. Seeded, so two renders match.
-function sprayAt(x, y, count, spread, seed) {
+function sprayAt(x, y, count, spread, seed, size = 0.06) {
   const pos = [];
   let s = seed >>> 0 || 1;
   const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -134,7 +134,7 @@ function sprayAt(x, y, count, spread, seed) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   return new THREE.Points(g, new THREE.PointsMaterial({
-    color: 0xffffff, size: 0.06, transparent: true, opacity: 0.95,
+    color: 0xffffff, size, transparent: true, opacity: 0.95,
     depthWrite: false,
   }));
 }
@@ -286,23 +286,28 @@ function buildArena(scene) {
   const crowdAt = [];
   let seed = 41;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  for (let row = 0; row < 2; row++) {
-    for (let z = -11.4; z < 3.3; z += 0.60) {
-      if (rnd() < 0.22) continue;
-      crowdAt.push({ x: 4.90 + row * 0.62, y: 0.40 + row * 0.38, z: z + rnd() * 0.20, s: 0.9 + rnd() * 0.18 });
+  for (let row = 0; row < 3; row++) {
+    for (let z = -11.4; z < 3.3; z += 0.52) {
+      if (rnd() < 0.10) continue;
+      crowdAt.push({ x: 4.85 + row * 0.60, y: 0.36 + row * 0.36, z: z + rnd() * 0.18, s: 0.92 + rnd() * 0.20, arm: rnd() });
+      if (rnd() < 0.10) continue;
+      crowdAt.push({ x: -4.85 - row * 0.60, y: 0.36 + row * 0.36, z: z + rnd() * 0.18, s: 0.92 + rnd() * 0.20, arm: rnd() });
     }
-    for (let x = -3.6; x < 3.7; x += 0.60) {
-      if (rnd() < 0.22) continue;
-      crowdAt.push({ x: x + rnd() * 0.20, y: 0.40 + row * 0.38, z: 4.50 + row * 0.62, s: 0.9 + rnd() * 0.18 });
+    for (let x = -3.7; x < 3.8; x += 0.52) {
+      if (rnd() < 0.10) continue;
+      crowdAt.push({ x: x + rnd() * 0.18, y: 0.36 + row * 0.36, z: 4.45 + row * 0.60, s: 0.92 + rnd() * 0.20, arm: rnd() });
     }
   }
   const tierMat = new THREE.MeshStandardMaterial({ color: 0x54687e, roughness: 0.95 });
-  for (let row = 0; row < 2; row++) {
-    const tier = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.40 + row * 0.38, 15.4), tierMat);
-    tier.position.set(4.90 + row * 0.62, (0.40 + row * 0.38) / 2, -4.1);
+  for (let row = 0; row < 3; row++) {
+    const tier = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.36 + row * 0.36, 15.4), tierMat);
+    tier.position.set(4.85 + row * 0.60, (0.36 + row * 0.36) / 2, -4.1);
     scene.add(tier);
-    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.40 + row * 0.38, 0.62), tierMat);
-    tier2.position.set(0, (0.40 + row * 0.38) / 2, 4.50 + row * 0.62);
+    const tierL = tier.clone();
+    tierL.position.x = -4.85 - row * 0.60;
+    scene.add(tierL);
+    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.36 + row * 0.36, 0.60), tierMat);
+    tier2.position.set(0, (0.36 + row * 0.36) / 2, 4.45 + row * 0.60);
     scene.add(tier2);
   }
   // Seated spectators: short wide torsos, a shoulder mass, small heads,
@@ -314,8 +319,8 @@ function buildArena(scene) {
   const bodies = new THREE.InstancedMesh(bodyGeo, crowdMat(), crowdAt.length);
   const shoulders = new THREE.InstancedMesh(shoulderGeo, crowdMat(), crowdAt.length);
   const heads = new THREE.InstancedMesh(headGeo, crowdMat(), crowdAt.length);
-  const palette = [0x2e3a4a, 0x4a3038, 0x33455c, 0x3d4436, 0x54483a, 0x2c2c34, 0x5c3f46, 0x2f4550, 0x40382e, 0x36424e];
-  const skins = [0xb98a64, 0x9a6b4a, 0xc49a72, 0x7d5638];
+  const palette = [0xd92b2b, 0x2456d6, 0xf2a007, 0x1d9e75, 0x8e44ad, 0xe8e3d8, 0x16a3b8, 0xe85d9e, 0x3f6fb5, 0xc0392b, 0xf5c542, 0x2e7d5b];
+  const skins = [0xf2c491, 0xb98a64, 0x8a5a3b, 0xe8b088, 0x6e4530, 0xf7d7b0];
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const col = new THREE.Color();
@@ -335,6 +340,46 @@ function buildArena(scene) {
     heads.setColorAt(i, col.setHex(skins[i % skins.length]));
   });
   scene.add(bodies, shoulders, heads);
+  // Raised arms on a third of the crowd — cheering, waving, clapping
+  // overhead. Instanced, deterministic, coloured like the bodies.
+  const armGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.42, 7);
+  armGeo.translate(0, 0.21, 0);
+  const arms = new THREE.InstancedMesh(armGeo, crowdMat(), crowdAt.length * 2);
+  const eul = new THREE.Euler();
+  crowdAt.forEach((p, i) => {
+    const body = palette[(i * 7) % palette.length];
+    for (let k = 0; k < 2; k++) {
+      const up = p.arm > 0.62;
+      const tilt = up ? (k ? -0.55 : 0.55) + (p.arm - 0.62) * 0.8
+                      : (k ? -1.85 : 1.85);
+      eul.set(0, 0, tilt);
+      m4.compose(new THREE.Vector3(p.x + (k ? 0.16 : -0.16) * p.s,
+        p.y + 0.36 * p.s, p.z),
+        q.setFromEuler(eul), new THREE.Vector3(p.s, p.s, p.s));
+      arms.setMatrixAt(i * 2 + k, m4);
+      arms.setColorAt(i * 2 + k, col.setHex(body).multiplyScalar(0.92));
+    }
+  });
+  q.identity();
+  scene.add(arms);
+  // Hand flags in the stands: team colours + gold, on thin poles.
+  const flagCols = [0xd92b2b, 0x2456d6, 0xffd34d, 0xffffff];
+  let fi = 0;
+  for (const p of crowdAt) {
+    if (p.arm <= 0.86) continue;
+    fi += 1;
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.85, 6),
+      new THREE.MeshStandardMaterial({ color: 0x8a93a0, roughness: 0.6 }));
+    pole.position.set(p.x + 0.22, p.y + 0.85, p.z);
+    pole.rotation.z = -0.18;
+    scene.add(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26),
+      new THREE.MeshStandardMaterial({ color: flagCols[fi % 4], roughness: 0.85,
+        side: THREE.DoubleSide }));
+    flag.position.set(p.x + 0.42, p.y + 1.12, p.z);
+    flag.rotation.y = (fi % 5) * 0.35 - 0.7;
+    scene.add(flag);
+  }
 
   // Arena walls: pale panels with a light strip, closing the frame.
   const wallTex = canvasTexture(1024, 256, (ctx, w, h) => {
@@ -345,9 +390,29 @@ function buildArena(scene) {
     ctx.fillRect(0, 26, w, 12);
     ctx.fillStyle = 'rgba(20,51,94,0.16)';
     for (let x = 0; x < w; x += 128) ctx.fillRect(x, 0, 3, h);
-    ctx.font = '900 44px Arial, sans-serif';
-    ctx.fillStyle = 'rgba(20,51,94,0.20)';
-    ctx.fillText('GROOVEWRIGHT FINAL', 40, 120);
+    // Original supporter banners + bunting across the wall.
+    const banners = [['EMBER!', '#b01e24'], ['GROOVEWRIGHT FINAL', '#14335e'],
+                     ['FJORD!', '#1d4fa1'], ['HURRY HARD!', '#a87408']];
+    banners.forEach(([txt, bg], i) => {
+      const bx = 24 + i * 252;
+      ctx.fillStyle = bg; ctx.fillRect(bx, 58, 228, 74);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+      ctx.strokeRect(bx + 4, 62, 220, 66);
+      ctx.font = '900 30px Arial, sans-serif';
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+      ctx.fillText(txt, bx + 114, 108);
+      ctx.textAlign = 'left';
+    });
+    const bunt = ['#d92b2b', '#ffd34d', '#2456d6', '#ffffff', '#1d9e75'];
+    for (let x = 0; x < w; x += 42) {
+      ctx.fillStyle = bunt[(x / 42) % 5];
+      ctx.beginPath();
+      ctx.moveTo(x, 168); ctx.lineTo(x + 42, 168); ctx.lineTo(x + 21, 206);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.font = '900 34px Arial, sans-serif';
+    ctx.fillStyle = 'rgba(20,51,94,0.35)';
+    ctx.fillText('CARVE THE GOLD · BEND THE STONE', 40, 244);
   });
   const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 });
   const farWall = new THREE.Mesh(new THREE.PlaneGeometry(30, 7), wallMat);
@@ -392,8 +457,9 @@ export function createScene3D(container, hud) {
 
   // Players: same skinned mesh, team kits. Sweeping pair + skip for the
   // team throwing, watching pair for the opponents.
+  let variantSeq = 0;
   const makePlayer = (team) => {
-    const p = buildSweeper(team);
+    const p = buildSweeper(team, variantSeq++);
     scene.add(p.mesh);
     return p;
   };
@@ -524,13 +590,15 @@ export function createScene3D(container, hud) {
     }
     if (struck && struck.trail && struck.trail.length > 1) {
       const pts = struck.trail;
-      const wake = ribbon(pts, 0.72, 0xffffff, 0.85, 0.016);
-      const core = ribbon(pts, 0.42, 0x2456d6, 0.95, 0.018);
+      const wake = ribbon(pts, 1.10, 0xa9c8ee, 0.95, 0.015);
+      const edge = ribbon(pts, 0.80, 0x14335e, 0.98, 0.017);
+      const core = ribbon(pts, 0.58, 0x2f6df0, 0.98, 0.019);
       if (wake) fxGroup.add(wake);
+      if (edge) fxGroup.add(edge);
       if (core) fxGroup.add(core);
       // Ice chips bursting off the contact point and the struck stone.
-      fxGroup.add(sprayAt(pts[0].x, pts[0].y, 260, 130, 13579));
-      fxGroup.add(sprayAt(struck.x, struck.y, 150, 88, 24681));
+      fxGroup.add(sprayAt(pts[0].x, pts[0].y, 420, 170, 13579, 0.11));
+      fxGroup.add(sprayAt(struck.x, struck.y, 280, 120, 24681, 0.10));
     }
     scene.add(fxGroup);
   }
@@ -584,8 +652,8 @@ export function createScene3D(container, hud) {
         // No sweeper in front of the collision and none looming in
         // the foreground: both pull up level with the hit, wide on
         // either flank, watching the struck stone fly.
-        const x = side < 0 ? -2.85 : 3.05;
-        const z = side < 0 ? -2.60 : -0.85;
+        const x = side < 0 ? 2.55 : 3.05;
+        const z = side < 0 ? -2.90 : -0.85;
         p.mesh.position.set(x, 0, z);
         p.mesh.rotation.y = side * -0.30;
         p.stand(t + i * 1.7, i ? 'lean' : 'watch', broom);
@@ -621,7 +689,7 @@ export function createScene3D(container, hud) {
       active.skip.stand(t + 0.8, 'celebrate', active.skipBroom);
     } else if (view === 'takeout') {
       // Clear of the struck stone's exit sightline: near-side corner.
-      active.skip.mesh.position.set(-2.95, 0, 1.85);
+      active.skip.mesh.position.set(2.45, 0, 1.95);
       active.skip.mesh.rotation.y = Math.PI - 0.45;
       active.skip.stand(t, 'skip', active.skipBroom);
     } else {
@@ -650,21 +718,21 @@ export function createScene3D(container, hud) {
     camera.up.set(0, 1, 0);
     if (view === 'top') {
       camera.up.set(1, 0, 0);
-      camera.position.set(0, 11.4, -3.80);
-      camera.lookAt(0, 0, -3.80);
+      camera.position.set(0, 9.6, -3.55);
+      camera.lookAt(0, 0, -3.55);
     } else if (view === 'takeout') {
       // Close on the impact, house filling the background: shooter
       // and struck stone big in frame, readable with no banner.
-      camera.position.set(-3.85, 3.45, -6.70);
-      camera.lookAt(-0.25, 0.05, -0.85);
+      camera.position.set(-3.15, 1.25, -3.05);
+      camera.lookAt(-0.85, 0.05, 0.20);
     } else if (view === 'end') {
       // Low and close on the celebration, house and stones at their
       // feet — a different frame from every other shot.
-      camera.position.set(-2.85, 1.85, -5.35);
-      camera.lookAt(0.30, 0.55, -0.10);
+      camera.position.set(-2.45, 1.55, -4.55);
+      camera.lookAt(0.30, 0.55, -0.05);
     } else if (state.view === 'cover') {
-      camera.position.set(-3.35, 5.55, -9.05);
-      camera.lookAt(0.38, 0, -2.95);
+      camera.position.set(-3.25, 5.35, -8.85);
+      camera.lookAt(0.38, 0, -2.85);
     } else {
       // Live play: ease with the stone in flight.
       const wantZ = hero ? Math.max(-3.5, Math.min(-2.4, heroPos.z * 0.40 - 0.50)) : -2.8;
