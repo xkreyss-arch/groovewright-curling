@@ -1,4 +1,6 @@
-// GROOVEWRIGHT hand-in — LIVE TV BROADCAST final (broadcast-live).
+// GROOVEWRIGHT hand-in — LIVE TV BROADCAST (broadcast-live):
+// side-on TV camera, one thick gold groove channel across the
+// frame, stones at realistic proportion to house and players.
 //
 // Copies game/ and screenshots/ into the output directory and writes
 // dossier.json with the kit's own buildDossier, so the dossier on disk

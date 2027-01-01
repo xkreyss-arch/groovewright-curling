@@ -122,8 +122,8 @@ function drawShot(kind) {
       },
       lowerThird: 'LAST STONE · END 8',
       sub: `${NAMES.red} ${snap.m.score.red}–${snap.m.score.blue} ${NAMES.blue} · blue lies shot · hammer ${NAMES[snap.m.hammer]}`,
-      caption: 'SWEEP IT HOME — OR LOSE THE FINAL',
-      captionHot: true,
+      // No caption bar on the cover: the outcome boxes carry the
+      // stakes, and the frame belongs to the groove.
       shout: 'HURRY HARD!',
     });
     if (kind === 'topdown') drawTopDown(g, scene);
