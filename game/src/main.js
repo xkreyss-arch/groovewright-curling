@@ -508,8 +508,8 @@ function predictedAimTrail() {
 // where the stone actually stopped against where it was called.
 function missReason(call, hero, stones, contacted) {
   const target = { x: call.tx, y: call.ty };
-  if (call.kind === 'takeout' && !contacted) return 'Missed the stone';
   if (hero.dead || hero.x < 742) return 'Too light — short of the hog line';
+  if (call.kind === 'takeout' && !contacted) return 'Missed the stone';
   const along = hero.x - target.x;
   const across = hero.y - target.y;
   if (along > 95) return 'Too heavy — ran through the house';
