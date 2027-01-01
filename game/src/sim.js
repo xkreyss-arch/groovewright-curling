@@ -105,12 +105,17 @@ export function throwStone(state, call, opts = {}) {
       stepStone(s, STEP, s === stone && !!call.sweep);
     }
     const before = stones.map((s) => speed(s));
+    const beforePos = stones.map((s) => ({ x: s.x, y: s.y }));
     collideStones(stones);
-    // A stone that was resting and is suddenly flying was struck: record
-    // its escape path so the takeout shot can draw it honestly.
+    // A stone that was resting IN THE HOUSE and is suddenly flying was
+    // struck out of it: record its escape path so the takeout shot can
+    // draw it honestly. A guard clipped on the way in does not count —
+    // the frame must show a house stone leaving the house.
     stones.forEach((s, i) => {
-      if (s !== stone && before[i] <= 4 && speed(s) > 40 && !struckStone) {
+      if (s !== stone && s.team !== stone.team && before[i] <= 4 && speed(s) > 25 && !struckStone
+          && dist(beforePos[i], HOUSE) <= HOUSE.r12) {
         struckStone = s;
+        struckTrail.push({ ...beforePos[i] });
       }
     });
     if (struckStone && speed(struckStone) > 4) {
@@ -120,10 +125,13 @@ export function throwStone(state, call, opts = {}) {
       carveGroove(grooves, stone, id);
     }
     if (ticks % 3 === 0) trail.push({ x: stone.x, y: stone.y });
-    // Freeze at the impact: five ticks after contact the stones are
-    // just separated, the struck stone is flying out on a short
-    // recorded trail, and the shooter sits right behind the hit.
-    if (opts.freezeOnStrike && struckStone && struckTrail.length >= 5) {
+    // Freeze on the way out: the struck stone has already crossed the
+    // house ring and is leaving, its long recorded trail pointing back
+    // to the impact point inside the house, shooter behind the hit.
+    // The frame reads as a takeout with no banner at all.
+    if (opts.freezeOnStrike && struckStone && struckTrail.length >= 20
+        && dist(struckStone, HOUSE) > HOUSE.r12 + 4
+        && speed(struckStone) > 15) {
       frozen = true;
       break;
     }
@@ -340,20 +348,50 @@ export function playMatch(seed, plan = {}) {
       }
 
       // End 7: when blue lies shot and red still has stones, red calls
-      // the takeout and we freeze the struck stone on its way out.
+      // the takeout. The match throw plays out as called; the screenshot
+      // moment comes from a branch simulation off this exact state —
+      // peel the lane guard, then drive the shot stone out of the
+      // house and freeze it leaving, trail back to the impact. Same
+      // honest
+      // branch machinery as the cover's LEAVE IT / SWEEP IT outcomes:
+      // every stone, score and charge in the frame is simulated.
       const shot = shotStone(state.stones);
       if (endNo === 7 && team === 'red' && shot && shot.team === 'blue'
           && state.m.thrown.red >= 2 && !shots.takeout) {
+        for (const [peelAdd, peelDy, aimDy] of [[32, 60, 0], [14, 0, 0],
+            [20, 0, 0], [14, -24, 0]]) {
+          if (shots.takeout) break;
+          const branch = clone(state);
+          branch.hero = null; branch.struck = null;
+          const bShot = shotStone(branch.stones);
+          if (!bShot || bShot.team !== 'blue') break;
+          const guard = branch.stones.filter((st) => st.team === 'blue' && !st.dead
+              && st.x > 620 && st.x < bShot.x - 70 && Math.abs(st.y - bShot.y) < 64)
+            .sort((a, b) => Math.abs(a.y - bShot.y) - Math.abs(b.y - bShot.y))[0];
+          if (guard) {
+            throwStone(branch, {
+              team: 'red', tx: guard.x, ty: guard.y + peelDy,
+              power: clamp(powerForDistance(dist(HACK, guard)) + peelAdd, 5, 100),
+              spin: 0, sweep: true, carve: false,
+            }, { record: false });
+          }
+          const liveShot = shotStone(branch.stones);
+          if (!liveShot || liveShot.team !== 'blue') continue;
+          const r = throwStone(branch, {
+            team: 'red', tx: liveShot.x, ty: liveShot.y + aimDy,
+            power: clamp(powerForDistance(dist(HACK, liveShot)) + 30, 5, 100),
+            spin: 0, sweep: true, carve: false,
+          }, { freezeOnStrike: true, record: false });
+          if (r.frozen && branch.struck) {
+            shots.takeout = snapshot(branch, { caption: 'takeout', scoreIntoEnd });
+          }
+        }
         call = {
           team: 'red', tx: shot.x, ty: shot.y,
           power: clamp(powerForDistance(dist(HACK, shot)) + 30, 5, 100),
           spin: 0, sweep: false, carve: false,
         };
-        const r = throwStone(state, call, { freezeOnStrike: true });
-        if (r.frozen && state.struck) {
-          shots.takeout = snapshot(state, { caption: 'takeout', scoreIntoEnd });
-          resumeFrozen(state, false);
-        }
+        const r = throwStone(state, call, { record: false });
         log.push(`e${endNo} red takeout`);
         continue;
       }

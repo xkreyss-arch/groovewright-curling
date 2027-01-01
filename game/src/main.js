@@ -170,9 +170,9 @@ function drawShot3D(kind, snap, t) {
       status: `TIED ${m.score.red}–${m.score.blue} · FJORD LIES SHOT · EMBER HAMMER, LAST STONE`,
       grooveTag: 'SWEPT GROOVE BENDS EVERY LATER STONE',
       grooveTagAt: tagAt,
-      grooveTagOffset: kind === 'cover' ? [72, 96] : [96, 80],
+      grooveTagOffset: kind === 'cover' ? [72, 110] : [40, 118],
       ghostTag: 'NO GROOVE: MISSES',
-      ghostTagOffset: kind === 'cover' ? [-152, -72] : [-84, -96],
+      ghostTagOffset: kind === 'cover' ? [-190, -96] : [-350, -96],
       minimap: kind === 'cover',
       hint: '',
     }, t);
@@ -186,7 +186,7 @@ function drawShot3D(kind, snap, t) {
       ghost: [],
       branches: null,
       shout: '',
-      banner: 'TAKEOUT! SHOT STONE OUT',
+      banner: '', // no banner: the leaving stone + trail say it
       // No tag on the collision: the frame must read on its own.
       grooveTag: '',
       grooveTagAt: null,

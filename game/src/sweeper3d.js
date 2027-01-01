@@ -50,11 +50,11 @@ export const JOINTS = {
   neck:      [ 0.00, 1.33,  0.38],
   head:      [ 0.00, 1.44,  0.47],
   shoulderL: [-0.205, 1.27, 0.30],
-  elbowL:    [-0.20, 0.97, 0.44],
-  wristL:    [-0.045, 0.70, 0.565],
+  elbowL:    [-0.24, 0.98, 0.44],
+  wristL:    [-0.04, 0.74, 0.56],
   shoulderR: [ 0.205, 1.27, 0.30],
-  elbowR:    [ 0.21, 1.09, 0.39],
-  wristR:    [ 0.035, 0.98, 0.455],
+  elbowR:    [ 0.30, 0.98, 0.38],
+  wristR:    [ 0.01, 1.02, 0.45],
   thighL:    [-0.105, 0.92, -0.08],
   shinL:     [-0.21, 0.50, 0.22],
   footL:     [-0.215, 0.10, 0.14],
@@ -363,35 +363,167 @@ export function buildSweeper(team = 'red') {
     meshes: 1,
   };
 
-  // 2-second sweeping loop: brush + hands sweep side to side, torso rocks,
-  // feet stay planted (leg bones never rotate).
+  // ---- broom grip: two-bone IK arms + broom parented to a hand bone ----
+  // Every pose names two grip points (player-local metres) on one shaft.
+  // The arms are solved to those grips, then the broom — a child of the
+  // right wrist bone — is fitted so its shaft passes through BOTH glove
+  // centres. Hands cannot detach from the broom in any pose or shot,
+  // because the broom transform is derived from the hands themselves.
+  // Grip spec: padGrip = hand nearer the brush pad, fPad = that grip's
+  // fraction along the shaft from the pad end (shaft length 1.198m).
+  const GRIPS = {
+    sweep:     { L: [-0.02, 0.71, 0.59], R: [0.02, 1.00, 0.47], padGrip: 'L', fPad: 0.60 },
+    watch:     { L: [0.28, 1.14, 0.225], R: [0.27, 0.90, 0.24], padGrip: 'R', fPad: 0.72 },
+    lean:      { L: [0.29, 1.06, 0.30],  R: [0.30, 0.82, 0.34], padGrip: 'R', fPad: 0.66 },
+    skip:      { L: [-0.27, 0.90, 0.24], R: [-0.28, 1.14, 0.225], padGrip: 'L', fPad: 0.72 },
+    celebrate: { L: [-0.007, 1.735, 0.26], R: [0.265, 1.944, 0.24], padGrip: 'R', fPad: 0.28 },
+  };
+  const segLen = (a, b) => Math.hypot(
+    JOINTS[a][0] - JOINTS[b][0], JOINTS[a][1] - JOINTS[b][1], JOINTS[a][2] - JOINTS[b][2]);
+  const ARM = {
+    L: { upper: segLen('shoulderL', 'elbowL'), fore: segLen('elbowL', 'wristL') },
+    R: { upper: segLen('shoulderR', 'elbowR'), fore: segLen('elbowR', 'wristR') },
+  };
+  const _v = () => new THREE.Vector3();
+  const worldPos = (bone) => bone.getWorldPosition(_v());
+
+  // Glove centre: the fist loft extends ~5cm past the wrist bone along
+  // the forearm, so the grip point sits there, not on the wrist joint.
+  function gripPoint(side) {
+    const wrist = worldPos(bones[`wrist${side}`]);
+    const elbow = worldPos(bones[`elbow${side}`]);
+    return wrist.add(wrist.clone().sub(elbow).normalize().multiplyScalar(0.05));
+  }
+
+  function aimBone(bone, fromDir, toDir) {
+    const q = new THREE.Quaternion().setFromUnitVectors(
+      fromDir.clone().normalize(), toDir.clone().normalize());
+    const desiredWorld = q.multiply(bone.getWorldQuaternion(new THREE.Quaternion()));
+    const parentWorld = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    bone.quaternion.copy(parentWorld.invert().multiply(desiredWorld));
+    mesh.updateMatrixWorld(true);
+  }
+
+  // Solve shoulder+elbow so the glove centre lands on gripLocal.
+  // Iterates: solve, measure the glove error, shift the wrist target
+  // by it and solve again, until the glove sits on the grip point.
+  function solveArm(side, gripLocal) {
+    const gripWorld = mesh.localToWorld(new THREE.Vector3(...gripLocal));
+    const correction = new THREE.Vector3();
+    for (let iter = 0; iter < 3; iter++) {
+      bones[`shoulder${side}`].rotation.set(0, 0, 0);
+      bones[`elbow${side}`].rotation.set(0, 0, 0);
+      bones[`wrist${side}`].rotation.set(0, 0, 0);
+      mesh.updateMatrixWorld(true);
+      const shoulder = worldPos(bones[`shoulder${side}`]);
+      const elbowBind = worldPos(bones[`elbow${side}`]);
+      const { upper, fore } = ARM[side];
+      const wristTarget = gripWorld.clone()
+        .addScaledVector(gripWorld.clone().sub(shoulder).normalize(), -0.05)
+        .add(correction);
+      const toTarget = wristTarget.clone().sub(shoulder);
+      const dist = Math.min(toTarget.length(), upper + fore - 0.005);
+      const axis = toTarget.clone().normalize();
+      const clamped = shoulder.clone().addScaledVector(axis, dist);
+      // Elbow pole: out to the side, back and down — never through ribs.
+      const poleLocal = new THREE.Vector3(side === 'L' ? -0.7 : 0.7, -0.25, -0.55)
+        .add(new THREE.Vector3(...JOINTS[`shoulder${side}`]));
+      const pole = mesh.localToWorld(poleLocal);
+      const poleVec = pole.sub(shoulder);
+      const bend = poleVec.clone().addScaledVector(axis, -poleVec.dot(axis));
+      if (bend.lengthSq() < 1e-8) bend.set(0, -1, 0);
+      bend.normalize();
+      const cosA = (upper * upper + dist * dist - fore * fore) / (2 * upper * dist);
+      const elbowTarget = shoulder.clone()
+        .addScaledVector(axis, upper * cosA)
+        .addScaledVector(bend, upper * Math.sqrt(Math.max(0, 1 - cosA * cosA)));
+      aimBone(bones[`shoulder${side}`],
+        elbowBind.clone().sub(shoulder), elbowTarget.clone().sub(shoulder));
+      const elbowNow = worldPos(bones[`elbow${side}`]);
+      const wristNow = worldPos(bones[`wrist${side}`]);
+      aimBone(bones[`elbow${side}`],
+        wristNow.clone().sub(elbowNow), clamped.clone().sub(elbowNow));
+      const error = gripWorld.clone().sub(gripPoint(side));
+      correction.add(error);
+      if (error.length() < 0.002) break;
+    }
+  }
+
+  // Fit the broom (child of the right wrist bone) onto both gloves:
+  // shaft axis = pad-side grip -> other grip, pad end placed fPad of a
+  // shaft length behind the pad-side grip, pad face kept level with
+  // the ice unless the broom is hoisted (celebrate: pad to camera).
+  function fitBroom(broom, spec, padUpLocal = [0, 1, 0]) {
+    if (broom.parent !== bones.wristR) bones.wristR.add(broom);
+    mesh.updateMatrixWorld(true);
+    const grips = { L: gripPoint('L'), R: gripPoint('R') };
+    const padGrip = grips[spec.padGrip];
+    const otherGrip = grips[spec.padGrip === 'L' ? 'R' : 'L'];
+    const axis = otherGrip.clone().sub(padGrip).normalize();
+    const shaftLen = broom.userData.shaftLen;
+    const padEnd = padGrip.clone().addScaledVector(axis, -spec.fPad * shaftLen);
+    const topEnd = padEnd.clone().addScaledVector(axis, shaftLen);
+    // Orthonormal frames: local shaft frame vs wanted world frame.
+    const aL = broom.userData.shaftA, bL = broom.userData.shaftB;
+    const dL = bL.clone().sub(aL).normalize();
+    const uL = new THREE.Vector3(0, 1, 0).cross(dL).normalize();
+    const vL = dL.clone().cross(uL).normalize();
+    const padUp = new THREE.Vector3(...padUpLocal)
+      .applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+    let uW = padUp.clone().cross(axis);
+    if (uW.lengthSq() < 1e-8) uW.set(1, 0, 0);
+    uW.normalize();
+    const vW = axis.clone().cross(uW).normalize();
+    const frameL = new THREE.Matrix4().makeBasis(uL, vL, dL);
+    const frameW = new THREE.Matrix4().makeBasis(uW, vW, axis);
+    const rot = frameW.multiply(frameL.transpose());
+    const pos = padEnd.clone().sub(aL.clone().applyMatrix4(rot));
+    const desired = new THREE.Matrix4().makeRotationFromQuaternion(
+      new THREE.Quaternion().setFromRotationMatrix(rot)).setPosition(pos);
+    const local = new THREE.Matrix4()
+      .copy(bones.wristR.matrixWorld).invert().multiply(desired);
+    local.decompose(broom.position, broom.quaternion, broom.scale);
+    broom.scale.set(1, 1, 1);
+    mesh.updateMatrixWorld(true);
+    broom.userData.fit = { grips, padEnd, topEnd, axis };
+    return broom.userData.fit;
+  }
+
+  function gripBoth(spec, broom, padUpLocal) {
+    solveArm('L', spec.L);
+    solveArm('R', spec.R);
+    if (broom) fitBroom(broom, spec, padUpLocal);
+  }
+
+  // 2-second sweeping loop: grips (and with them the pad) sweep side
+  // to side over the ice, torso rocks, feet stay planted.
   const base = {};
   for (const n of BONE_NAMES) base[n] = bones[n].rotation.clone();
   function pose(t, broom, phase = 0, effort = 1) {
     const s = Math.sin(((t + phase) / 2) * Math.PI * 2) * effort;
     const sway = s * 0.055;
+    bones.hips.position.set(...JOINTS.hips);
+    bones.hips.rotation.set(0, 0, 0);
     bones.spine.rotation.z = base.spine.z + s * 0.045;
     bones.chest.rotation.z = base.chest.z + s * 0.05;
     bones.chest.rotation.x = base.chest.x + Math.abs(s) * 0.02;
     bones.head.rotation.z = base.head.z - s * 0.03;
     bones.head.rotation.x = base.head.x + 0.38; // eyes down on the stone
     bones.neck.rotation.x = base.neck.x + 0.18;
-    for (const side of ['L', 'R']) {
-      bones[`shoulder${side}`].rotation.z = base[`shoulder${side}`].z + s * 0.10;
-      bones[`elbow${side}`].rotation.z = base[`elbow${side}`].z + s * 0.06;
-      bones[`wrist${side}`].rotation.z = base[`wrist${side}`].z + s * 0.04;
-    }
-    if (broom) {
-      broom.position.x = sway;
-      broom.rotation.z = -s * 0.07;
-    }
+    const spec = {
+      ...GRIPS.sweep,
+      L: [GRIPS.sweep.L[0] + sway, GRIPS.sweep.L[1], GRIPS.sweep.L[2] + Math.abs(s) * 0.02],
+      R: [GRIPS.sweep.R[0] + sway, GRIPS.sweep.R[1], GRIPS.sweep.R[2] + Math.abs(s) * 0.02],
+    };
+    gripBoth(spec, broom);
     return { sway };
   }
 
   // Standing poses from the same skinned mesh: straighten the spine and
-  // legs, raise the root so both shoes plant, then gesture. The skip
-  // points down the sheet and shouts; opponents watch, broom upright.
-  function stand(t, kind = 'watch') {
+  // legs, raise the root so both shoes plant. Both hands stay on the
+  // shaft in every kind — watch/lean rest the pad on the ice, the skip
+  // shouts over a planted broom, winners hoist it overhead two-handed.
+  function stand(t, kind = 'watch', broom = null) {
     const breathe = Math.sin(t * 1.6) * 0.012;
     bones.hips.position.set(0, 1.00, -0.04);
     bones.hips.rotation.set(0.04, 0, 0);
@@ -399,7 +531,6 @@ export function buildSweeper(team = 'red') {
     bones.chest.rotation.set(-0.30, kind === 'skip' ? -0.18 : 0.08, 0);
     bones.neck.rotation.set(-0.24, 0, 0);
     bones.head.rotation.set(kind === 'skip' ? -0.18 : -0.04, kind === 'skip' ? 0.25 : -0.15, 0);
-    // legs: rotate each chain back under the hips so shoes plant flat
     bones.thighL.rotation.set(0.48, 0, 0.05);
     bones.shinL.rotation.set(-0.22, 0, -0.02);
     bones.footL.rotation.set(-0.10, 0, 0);
@@ -407,40 +538,28 @@ export function buildSweeper(team = 'red') {
     bones.shinR.rotation.set(0.30, 0, 0.02);
     bones.footR.rotation.set(0.12, 0, 0);
     if (kind === 'celebrate') {
-      // Winners: both arms thrown skyward, head up, chest open.
       const bounce = Math.abs(Math.sin(t * 4.4)) * 0.05;
       bones.hips.position.y = 1.00 + bounce;
       bones.spine.rotation.x = -0.50 + breathe;
       bones.chest.rotation.x = -0.38;
       bones.neck.rotation.x = -0.34;
       bones.head.rotation.set(-0.30, 0, 0);
-      bones.shoulderR.rotation.set(-2.92, 0, -0.38);
-      bones.elbowR.rotation.set(0.18, 0, 0);
-      bones.wristR.rotation.set(0, 0, 0);
-      bones.shoulderL.rotation.set(-2.78, 0, 0.42);
-      bones.elbowL.rotation.set(0.30, 0, 0);
-      bones.wristL.rotation.set(0, 0, 0);
+      const spec = {
+        ...GRIPS.celebrate,
+        L: [GRIPS.celebrate.L[0], GRIPS.celebrate.L[1] + bounce, GRIPS.celebrate.L[2]],
+        R: [GRIPS.celebrate.R[0], GRIPS.celebrate.R[1] + bounce, GRIPS.celebrate.R[2]],
+      };
+      gripBoth(spec, broom, [0, 0.35, 1]);
     } else if (kind === 'skip') {
-      const jab = Math.sin(t * 5.2) * 0.05;
-      bones.shoulderR.rotation.set(-1.38 + jab, 0, -0.30); // point at the house
-      bones.elbowR.rotation.set(0.12, 0, 0);
-      bones.wristR.rotation.set(0, 0, 0);
-      bones.shoulderL.rotation.set(0.55, 0, 0.35);          // broom hand low
-      bones.elbowL.rotation.set(0.35, 0, 0);
+      gripBoth(GRIPS.skip, broom);
     } else if (kind === 'lean') {
-      bones.shoulderR.rotation.set(0.30, 0, -0.30);
-      bones.elbowR.rotation.set(0.55, 0, 0);
-      bones.shoulderL.rotation.set(0.30, 0, 0.30);
-      bones.elbowL.rotation.set(0.55, 0, 0);
       bones.head.rotation.y = -0.35;
+      gripBoth(GRIPS.lean, broom);
     } else {
-      bones.shoulderR.rotation.set(0.18, 0, -0.22);
-      bones.elbowR.rotation.set(0.30, 0, 0);
-      bones.shoulderL.rotation.set(0.18, 0, 0.22);
-      bones.elbowL.rotation.set(0.30, 0, 0);
+      gripBoth(GRIPS.watch, broom);
     }
   }
-  return { mesh, bones, skeleton, pose, stand, stats, team };
+  return { mesh, bones, skeleton, pose, stand, gripPoint, fitBroom, stats, team };
 }
 
 // ---------------------------------------------------------------- props
@@ -488,7 +607,36 @@ export function buildBroom(team = 'red') {
   face.rotation.x = -Math.PI / 2;
   face.position.set(0, 0.007, 0.86);
   group.add(face);
+  // Shaft endpoints in broom-local space: the grip fit and the broom
+  // test both read these, so geometry and measurement cannot drift.
+  group.userData.shaftA = padTop.clone();
+  group.userData.shaftB = shaftTop.clone();
+  group.userData.shaftLen = len;
+  group.userData.pad = pad;
   return group;
+}
+
+// Distance from each glove centre to the shaft segment, plus the pad
+// end height — the numbers the broom test asserts on (metres).
+export function measureGrip(player, broom) {
+  player.mesh.updateMatrixWorld(true);
+  const a = broom.localToWorld(broom.userData.shaftA.clone());
+  const b = broom.localToWorld(broom.userData.shaftB.clone());
+  const axis = b.clone().sub(a);
+  const len = axis.length();
+  const distToShaft = (point) => {
+    const f = Math.max(0, Math.min(1,
+      point.clone().sub(a).dot(axis) / (len * len)));
+    return { dist: point.distanceTo(a.clone().addScaledVector(axis, f)), frac: f };
+  };
+  const left = distToShaft(player.gripPoint('L'));
+  const right = distToShaft(player.gripPoint('R'));
+  return {
+    leftDist: left.dist, rightDist: right.dist,
+    leftFrac: left.frac, rightFrac: right.frac,
+    padY: a.y, padPos: a, topPos: b,
+    parentIsHandBone: broom.parent === player.bones.wristR,
+  };
 }
 
 export function buildStone(team = 'red') {

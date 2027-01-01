@@ -401,17 +401,14 @@ export function createScene3D(container, hud) {
   for (const team of ['red', 'blue']) {
     const sweepers = [0, 1].map(() => {
       const p = makePlayer(team);
-      const broom = buildBroom(team);
-      scene.add(broom);
+      const broom = buildBroom(team); // parented to the wrist bone on pose
       return { p, broom };
     });
     const skip = makePlayer(team);
     const skipBroom = buildBroom(team);
-    scene.add(skipBroom);
     const watchers = [0, 1].map(() => {
       const p = makePlayer(team);
-      const broom = buildBroom(team);
-      scene.add(broom);
+      const broom = buildBroom(team); // parented to the wrist bone on pose
       return { p, broom };
     });
     teams[team] = { sweepers, skip, skipBroom, watchers };
@@ -474,8 +471,8 @@ export function createScene3D(container, hud) {
     trailGroup = new THREE.Group();
     if (trail && trail.length > 1) {
       const pts = trail.filter((_, i) => i % 2 === 0 || i === trail.length - 1);
-      const spray = ribbon(pts, 0.58, 0xffffff, 0.20, 0.012);
-      const core = ribbon(pts, 0.30, 0xffe9a8, 0.30, 0.014);
+      const spray = ribbon(pts, 0.62, 0xffffff, 0.34, 0.012);
+      const core = ribbon(pts, 0.34, 0xffffff, 0.55, 0.014);
       if (spray) trailGroup.add(spray);
       if (core) trailGroup.add(core);
     }
@@ -500,19 +497,6 @@ export function createScene3D(container, hud) {
     ring.rotation.x = -Math.PI / 2;
     ring.position.set(end.x, 0.035, end.z);
     predictedLine.add(ring);
-  }
-
-  function placeUprightBroom(broom, x, z, ry) {
-    broom.position.set(x, 0.02, z);
-    broom.rotation.set(-0.62, ry, 0);
-  }
-
-  // Broom hoisted overhead, pad to the sky: flipped end over end so
-  // the brush head crowns the celebration and the grip meets the
-  // raised hand.
-  function placeRaisedBroom(broom, x, z, side) {
-    broom.position.set(x, 2.52, z + 0.78);
-    broom.rotation.set(Math.PI, 0, side * 0.14);
   }
 
   // The no-groove ghost: the same release re-simulated with the
@@ -540,12 +524,12 @@ export function createScene3D(container, hud) {
     }
     if (struck && struck.trail && struck.trail.length > 1) {
       const pts = struck.trail;
-      const wake = ribbon(pts, 0.52, 0xffffff, 0.55, 0.016);
-      const core = ribbon(pts, 0.27, 0x7ea2ff, 0.75, 0.018);
+      const wake = ribbon(pts, 0.72, 0xffffff, 0.85, 0.016);
+      const core = ribbon(pts, 0.42, 0x2456d6, 0.95, 0.018);
       if (wake) fxGroup.add(wake);
       if (core) fxGroup.add(core);
       // Ice chips bursting off the contact point and the struck stone.
-      fxGroup.add(sprayAt(pts[0].x, pts[0].y, 170, 96, 13579));
+      fxGroup.add(sprayAt(pts[0].x, pts[0].y, 260, 130, 13579));
       fxGroup.add(sprayAt(struck.x, struck.y, 150, 88, 24681));
     }
     scene.add(fxGroup);
@@ -600,12 +584,11 @@ export function createScene3D(container, hud) {
         // No sweeper in front of the collision and none looming in
         // the foreground: both pull up level with the hit, wide on
         // either flank, watching the struck stone fly.
-        const x = heroPos.x + side * (side < 0 ? 2.45 : 2.80);
-        const z = heroPos.z + (side < 0 ? 0.02 : 1.20);
+        const x = side < 0 ? -2.85 : 3.05;
+        const z = side < 0 ? -2.60 : -0.85;
         p.mesh.position.set(x, 0, z);
         p.mesh.rotation.y = side * -0.30;
-        p.stand(t + i * 1.7, i ? 'lean' : 'watch');
-        placeUprightBroom(broom, x + side * 0.40, z + 0.35, side * -0.3);
+        p.stand(t + i * 1.7, i ? 'lean' : 'watch', broom);
         return;
       }
       if (matchOver) {
@@ -615,30 +598,18 @@ export function createScene3D(container, hud) {
         const z = 0.45 + (side > 0 ? 0.55 : 0);
         p.mesh.position.set(x, 0, z);
         p.mesh.rotation.y = Math.PI + side * 0.30;
-        p.stand(t + i * 1.7, 'celebrate');
-        placeRaisedBroom(broom, x + side * 0.38, z, side);
+        p.stand(t + i * 1.7, 'celebrate', broom);
         return;
       }
       // Beside the stone, never over the groove: both bodies stand
       // well clear of the gold bed (groove half-width ~0.48m), the
       // front sweeper level with the stone instead of ahead of it.
-      const wide = 1.34;
-      const x = heroPos.x + side * wide;
-      const z = heroPos.z + (side > 0 ? -0.55 : -0.34);
-      p.mesh.position.set(x, 0, z);
-      p.mesh.rotation.y = side * -0.16;
-      // Broom pad flat on the ice ahead-side of the stone, angled in
-      // from each flank; solve the broom origin from the wanted pad
-      // spot (pad sits at local z 0.86 in buildBroom).
-      const ry = side * -0.42;
-      const padX = heroPos.x + side * 0.58;
+      const ry = side * -0.16;
+      const padX = heroPos.x + side * 0.66;
       const padZ = heroPos.z + 0.66;
-      const bx = padX - Math.sin(ry) * 0.86;
-      const bz = padZ - Math.cos(ry) * 0.86;
-      broom.position.set(bx, 0, bz);
-      broom.rotation.y = ry;
+      p.mesh.position.set(padX - Math.sin(ry) * 0.86, 0, padZ - Math.cos(ry) * 0.86);
+      p.mesh.rotation.y = ry;
       p.pose(t, broom, i * 1.0, state.sweeping === false ? 0.35 : 1);
-      broom.position.x = bx + Math.sin(((t + i) / 2) * Math.PI * 2) * 0.045;
     });
     // Skip behind the house, pointing down the sheet, shouting —
     // or, at the final whistle, celebrating with the winners.
@@ -647,19 +618,16 @@ export function createScene3D(container, hud) {
     if (matchOver) {
       active.skip.mesh.position.set(0.15, 0, 1.55);
       active.skip.mesh.rotation.y = Math.PI - 0.15;
-      active.skip.stand(t + 0.8, 'celebrate');
-      placeRaisedBroom(active.skipBroom, 0.55, 1.55, 1);
+      active.skip.stand(t + 0.8, 'celebrate', active.skipBroom);
     } else if (view === 'takeout') {
-      // Clear of the banner and the collision sightline.
-      active.skip.mesh.position.set(2.75, 0, 1.45);
+      // Clear of the struck stone's exit sightline: near-side corner.
+      active.skip.mesh.position.set(-2.95, 0, 1.85);
       active.skip.mesh.rotation.y = Math.PI - 0.45;
-      active.skip.stand(t, 'skip');
-      placeUprightBroom(active.skipBroom, 2.25, 1.85, Math.PI);
+      active.skip.stand(t, 'skip', active.skipBroom);
     } else {
       active.skip.mesh.position.set(1.80, 0, 1.00);
       active.skip.mesh.rotation.y = Math.PI - 0.25;
-      active.skip.stand(t, 'skip');
-      placeUprightBroom(active.skipBroom, 1.22, 1.48, Math.PI);
+      active.skip.stand(t, 'skip', active.skipBroom);
     }
     // Opponents at the far boards, watching the stone come in.
     idle.sweepers.forEach(({ p, broom }) => { p.mesh.visible = false; broom.visible = false; });
@@ -671,8 +639,7 @@ export function createScene3D(container, hud) {
       const z = -1.5 + i * 1.55;
       p.mesh.position.set(3.15, 0, z);
       p.mesh.rotation.y = -Math.PI / 2 + (i ? -0.25 : 0.2);
-      p.stand(t + i * 2.3, i ? 'lean' : 'watch');
-      placeUprightBroom(broom, 3.35, z + 0.45, -Math.PI / 2);
+      p.stand(t + i * 2.3, i ? 'lean' : 'watch', broom);
     });
 
     // One 3D renderer, four cameras. Cover: high three-quarter with
@@ -688,8 +655,8 @@ export function createScene3D(container, hud) {
     } else if (view === 'takeout') {
       // Close on the impact, house filling the background: shooter
       // and struck stone big in frame, readable with no banner.
-      camera.position.set(-3.45, 2.95, -6.35);
-      camera.lookAt(0.20, 0.05, -2.05);
+      camera.position.set(-3.85, 3.45, -6.70);
+      camera.lookAt(-0.25, 0.05, -0.85);
     } else if (view === 'end') {
       // Low and close on the celebration, house and stones at their
       // feet — a different frame from every other shot.
