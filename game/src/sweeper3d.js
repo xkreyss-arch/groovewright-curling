@@ -230,7 +230,7 @@ function buildBodyGeometry() {
     { p: J.chest, rx: 0.205, rz: 0.132, bone: 'chest', color: jacketColor },
     { p: [0, 1.30, 0.335], rx: 0.185, rz: 0.115, bone: 'chest', color: jacketColor },
     { p: [0, 1.345, 0.385], rx: 0.085, rz: 0.075, bone: 'neck', color: jacketColor },
-  ], { radial: 36, samplesPerSpan: 8 });
+  ], { radial: 28, samplesPerSpan: 7 });
 
   // Neck + head: one loft. Hair over top/back of the same surface, nose as
   // a radius bump, eye-socket shading painted into vertices.
@@ -256,7 +256,7 @@ function buildBodyGeometry() {
     { p: [0, 1.512, 0.50], rx: 0.087, rz: 0.101, bone: 'head', color: headColor(4) },
     { p: [0, 1.555, 0.495], rx: 0.065, rz: 0.076, bone: 'head', color: headColor(5) },
     { p: [0, 1.588, 0.488], rx: 0.029, rz: 0.036, bone: 'head', color: headColor(6) },
-  ], { radial: 32, samplesPerSpan: 7 });
+  ], { radial: 24, samplesPerSpan: 6 });
 
   // Arms: start buried inside chest, sleeve -> elbow -> glove fist on shaft.
   const arm = (side) => {
@@ -271,7 +271,7 @@ function buildBodyGeometry() {
       { p: [wr[0] + (el[0] - wr[0]) * 0.16, wr[1] + (el[1] - wr[1]) * 0.16, wr[2] + (el[2] - wr[2]) * 0.16], rx: 0.041, rz: 0.043, bone: `wrist${side}`, color: sleeveColor },
       { p: wr, rx: 0.043, rz: 0.047, bone: `wrist${side}`, color: gloveColor },
       { p: [wr[0] * 0.4, wr[1] - 0.055, wr[2] + 0.028], rx: 0.036, rz: 0.040, bone: `wrist${side}`, color: gloveColor },
-    ], { radial: 24, samplesPerSpan: 7 });
+    ], { radial: 18, samplesPerSpan: 6 });
   };
   arm('L'); arm('R');
 
@@ -286,7 +286,7 @@ function buildBodyGeometry() {
       { p: [(kn[0] + an[0]) / 2, (kn[1] + an[1]) / 2 + 0.02, (kn[2] + an[2]) / 2 - 0.02], rx: 0.066, rz: 0.070, bone: `shin${side}`, color: trouserColor },
       { p: [an[0], an[1] + 0.05, an[2]], rx: 0.046, rz: 0.049, bone: `foot${side}`, color: trouserColor },
       { p: an, rx: 0.040, rz: 0.043, bone: `foot${side}`, color: trouserColor },
-    ], { radial: 26, samplesPerSpan: 7 });
+    ], { radial: 20, samplesPerSpan: 6 });
   };
   leg('L'); leg('R');
 
@@ -303,7 +303,7 @@ function buildBodyGeometry() {
       { p: mid, rx: 0.050, rz: 0.045, bone: `foot${side}`, color: shoeColor },
       { p: [toe[0], liftToe, toe[2]], rx: 0.044, rz: 0.036, bone: `foot${side}`, color: shoeColor },
       { p: [toe[0], liftToe - 0.008, toe[2] + (toe[2] > heel[2] ? 0.045 : -0.045)], rx: 0.030, rz: 0.024, bone: `foot${side}`, color: shoeColor },
-    ], { radial: 22, samplesPerSpan: 6 });
+    ], { radial: 16, samplesPerSpan: 5 });
   };
   shoe('L', [-0.215, 0.07, 0.075], [-0.215, 0.04, 0.30], 0.038);
   shoe('R', [0.19, 0.13, -0.70], [0.19, 0.035, -0.52], 0.032);
@@ -405,13 +405,13 @@ export function buildSweeper(team = 'red', variant = 0) {
   const bandMat = new THREE.MeshStandardMaterial({
     color: kit.accent, roughness: 0.85 });
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.106, 20, 14, 0, Math.PI * 2, 0, 1.42), beanieMat);
+    new THREE.SphereGeometry(0.106, 16, 11, 0, Math.PI * 2, 0, 1.42), beanieMat);
   dome.position.set(0, 0.048, -0.012);
   dome.scale.set(1, 0.96, 1.09);
   dome.rotation.x = -0.36; // front edge lifted clear of the brows
   bones.head.add(dome);
   const band = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.101, 0.106, 0.040, 24, 1, true), bandMat);
+    new THREE.CylinderGeometry(0.101, 0.106, 0.040, 18, 1, true), bandMat);
   band.position.set(0, 0.088, -0.006);
   band.scale.set(1, 1, 1.09);
   band.rotation.x = -0.20;
@@ -626,7 +626,44 @@ export function buildSweeper(team = 'red', variant = 0) {
       gripBoth(GRIPS.watch, broom);
     }
   }
-  return { mesh, bones, skeleton, pose, stand, gripPoint, fitBroom, stats, team, setExpression };
+
+  // Delivery: crouch in the hack, push off, slide low with the stone
+  // (right glove on the handle, left glove on the broom for balance),
+  // release and rise. k: 0 crouch -> 0.25 push -> 0.85 release -> 1 up.
+  // Same skinned mesh and grip IK as sweeping, so the glove cannot
+  // detach from the stone handle or the broom shaft.
+  function deliver(k, broom = null) {
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const seg = (a, b) => { const u = clamp01((k - a) / (b - a)); return u * u * (3 - 2 * u); };
+    const push = seg(0.18, 0.45);          // crouch -> slide
+    const rise = seg(0.85, 1);             // release -> stand
+    const hipsY = 0.60 - 0.14 * push + 0.52 * rise;
+    bones.hips.position.set(0, hipsY, -0.14 + 0.06 * push);
+    bones.hips.rotation.set(0.10 * push - 0.06 * rise, 0, 0);
+    bones.spine.rotation.set(-0.06 - 0.10 * push - 0.30 * rise, 0, 0);
+    bones.chest.rotation.set(-0.04 - 0.08 * push - 0.24 * rise, 0.06, 0);
+    bones.neck.rotation.set(0.10 - 0.22 * rise, 0, 0);
+    bones.head.rotation.set(0.16 - 0.20 * rise, -0.10, 0); // eyes down the sheet
+    // Front (left) leg: foot in the hack, then extended low ahead.
+    bones.thighL.rotation.set(0.55 + 0.75 * push - 0.85 * rise, 0, 0.04);
+    bones.shinL.rotation.set(-0.85 + 0.62 * push + 0.05 * rise, 0, -0.02);
+    bones.footL.rotation.set(-0.25 + 0.35 * push - 0.20 * rise, 0, 0);
+    // Back (right) leg: drives off the hack, trails straight behind.
+    bones.thighR.rotation.set(-0.25 - 0.55 * push + 0.45 * rise, 0, -0.04);
+    bones.shinR.rotation.set(0.55 - 0.45 * push - 0.05 * rise, 0, 0.02);
+    bones.footR.rotation.set(0.35 - 0.20 * push - 0.25 * rise, 0, 0);
+    // Right glove on the stone handle until release, then lifts away.
+    const handY = 0.37 + 0.45 * rise;
+    const handZ = 0.58 - 0.18 * rise;
+    const spec = {
+      L: [-0.34, 0.58 - 0.10 * push + 0.30 * rise, 0.30],
+      R: [0.02, handY, handZ],
+      padGrip: 'L', fPad: 0.78,
+    };
+    gripBoth(spec, broom);
+    return { hipsY, push, rise };
+  }
+  return { mesh, bones, skeleton, pose, stand, deliver, gripPoint, fitBroom, stats, team, setExpression };
 }
 
 // ---------------------------------------------------------------- props
@@ -728,13 +765,13 @@ export function buildStone(team = 'red') {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
   const body = new THREE.Mesh(
-    new THREE.LatheGeometry(pts, 48),
+    new THREE.LatheGeometry(pts, 36),
     new THREE.MeshStandardMaterial({ map: tex, roughness: 0.32, metalness: 0.05 }));
   body.castShadow = true; body.receiveShadow = true;
   group.add(body);
   const capColor = team === 'blue' ? 0x2456d6 : 0xd92b2b;
   const red = new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.38 });
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.108, 0.026, 40), red);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.108, 0.026, 28), red);
   cap.position.set(0, 0.142, 0); cap.castShadow = true;
   group.add(cap);
   for (const sx of [-0.055, 0.055]) {

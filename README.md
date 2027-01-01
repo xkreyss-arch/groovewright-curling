@@ -5,8 +5,15 @@
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/reward.svg)](https://make.fun/c/best-curling-game-20261228-2125)
 
 A complete curling game for desktop Chrome, played in a real-time 3D
-arena (Three.js, vendored locally — zero network): a high three-quarter
-broadcast camera over bright ice, the carved gold groove bending across
+arena (Three.js, vendored locally — zero network). Every shot plays
+like curling: the camera sits behind the thrower at the hack, the 3D
+thrower crouches, pushes off, slides with the stone and releases it
+(CPU turns too), then the sweepers start and the camera follows the
+stone to a house result view; V gives top-down. Large clickable
+buttons call the shot (draw/guard/takeout, power slider, curl
+left/right, THROW, hold-to-SWEEP, camera, quality, menu, restart),
+mode/CPU-skip/puzzle cards are clickable, and the keyboard still
+works. Bright ice, the carved gold groove bending across
 the sheet into the house, two skinned 3D sweepers working the moving
 stone between them, the skip pointing and shouting from behind the
 house, opponents watching from the boards, one scoreboard, and two
@@ -54,16 +61,23 @@ physics and asserts the goal — the claim stands only while 24/24 pass.
 ## Play
 
 Serve `game/` with any static server and open `index.html` (no network,
-no build step). Mouse aims, hold mouse/SPACE to charge power, release
-to throw. While your stone slides, hold mouse/SPACE and scrub the brush
-ahead of it to sweep and carve. `A`/`D` sets the handle turn, arrow keys
-fine-aim, `M` menu, `R` restart. Stones stopping short of the hog line
+no build step; the playable ZIP opens the same way). Click the shot,
+power and curl buttons, then THROW — or aim with the mouse, hold
+mouse/SPACE to charge power, release to throw. While your stone
+slides, hold the SWEEP button (or mouse/SPACE) to sweep and carve.
+`A`/`D` sets the handle turn, `V` camera, `F` FPS counter, `G`
+quality, `M` menu, `R` restart. Stones stopping short of the hog line
 are removed; only the closest team's stones to the button score each
 end, ringed gold on the end banner (which never covers the house).
 
-Performance: instanced crowd, capped pixel ratio with dynamic
-resolution toward 60 fps on a normal laptop, and a 1024 shadow map
-refreshed at 6 Hz instead of every frame (static shadows).
+Performance (60 fps target on an ordinary laptop): instanced crowd,
+merged static arena geometry, capped pixel ratio (1.5 high / 1.0 low)
+with dynamic resolution and hysteresis, a low/high quality toggle
+(button or G; low drops shadows and thins the crowd), an FPS counter
+on F, and a 1024 shadow map refreshed only while stones move.
+Quality/resize changes are applied inside the render task, never
+between frames — applying them outside let the compositor present
+one cleared WebGL buffer, the blank frames seen in earlier video.
 
 Tests: `node --test game/src/groove.test.js` — proves charges run out
 and refill, a groove bends the carving team's own next stone (and the

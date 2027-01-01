@@ -13,7 +13,7 @@
 // real physics (sim.js) — states a player reaches by playing. Every
 // number on screen comes out of that simulation, never hand-set.
 
-import { W, H, HOUSE, HACK, makeRng, clamp } from './config.js';
+import { W, H, HOUSE, HACK, FRICTION, makeRng, clamp } from './config.js';
 import {
   newStone, stepStone, collideStones, cullStones, anyMoving,
   carveGroove, grooveSteer, speed,
@@ -63,7 +63,9 @@ function drawBackdrop(t) {
     heroTeam: 'red', trail: [], predicted: [], ghost: [],
     branches: null, sweeping: false, shout: '', banner: '',
     phaseLabel: '', status: '', inventory: '',
-    hint: '', hideHud: true,
+    hint: '', hideHud: true, camera: 'menu',
+    delivery: { team: 'red', k: 0, stage: 'aim',
+      stone: { x: HACK.x - 30, y: HACK.y } },
   }, t);
 }
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -264,6 +266,11 @@ const live = {
   predicted: [],
   branchClock: 0,
   mouse: { x: W / 2, y: H / 2, down: false },
+  delivery: null,      // {team, stage: aim|slide|released, k, stone, call}
+  shotKind: 'draw',    // draw | guard | takeout (button presets)
+  sweepHold: false,    // SWEEP button held
+  quality: 'high',     // low | high toggle
+  fpsShow: false,
   keys: new Set(),
   rng: makeRng(987654321),
   puzzle: null,        // current last-stone puzzle, or null in a match
@@ -280,6 +287,7 @@ function startMatch() {
   live.hero = null;
   live.trail = [];
   live.ghost = [];
+  live.delivery = null;
   maybeCpu();
 }
 
@@ -307,16 +315,23 @@ function startPuzzle(index) {
   live.hero = null;
   live.trail = []; live.ghost = []; live.struck = null;
   live.branches = null; live.predicted = [];
+  aimDelivery('red');
 }
 
 // Puzzle screen: same navy/gold/red panel style as the in-game HUD,
 // over the live 3D arena. Card text is boxed (fixed height, hidden
 // overflow) so no goal text can spill outside its card.
+let puzzlePanelKey = '';
 function drawPuzzleSelect(t = 0) {
   drawBackdrop(t);
   showOverlay('puzzles');
+  // Rebuild the panel only when the selection changes — rebuilding
+  // innerHTML every frame was layout thrash (and a blank-frame risk).
+  const key = live.puzzleSel + ':' + live.solved.size;
+  if (key === puzzlePanelKey) return;
+  puzzlePanelKey = key;
   const cards = PUZZLES.map((puzzle, i) => `
-    <div class="puzzle-card${i === live.puzzleSel ? ' sel' : ''}">
+    <div class="puzzle-card${i === live.puzzleSel ? ' sel' : ''}" data-puzzle="${i}" role="button" tabindex="0">
       <b>${puzzle.id}. ${puzzle.name}</b>
       <small>${puzzle.goal}</small>
       ${live.solved.has(puzzle.id) ? '<span class="solved">SOLVED \u2713</span>' : ''}
@@ -326,20 +341,27 @@ function drawPuzzleSelect(t = 0) {
     <p class="tagline">End 8 \u00B7 tied 5-5 \u00B7 blue lies shot \u00B7 you throw
       the last stone \u00B7 ${live.solved.size}/24 solved</p>
     <div class="puzzle-grid">${cards}</div>
-    <div class="keys">Arrows choose \u00B7 ENTER play \u00B7 ESC menu</div>`;
+    <div class="keys">Click a puzzle to play \u00B7 Arrows choose \u00B7 ENTER play \u00B7 ESC menu</div>`;
+  puzzlePanel.querySelectorAll('[data-puzzle]').forEach((el) => {
+    el.addEventListener('click', () => startPuzzle(Number(el.dataset.puzzle)));
+  });
 }
 
 // Main menu: same panel style, over the same arena. Mode and skip
 // cards show the live selection; every line sits inside its box.
+let menuPanelKey = '';
 function drawMenu(t = 0) {
   drawBackdrop(t);
   showOverlay('menu');
+  const key = live.selMode + ':' + live.selSkip;
+  if (key === menuPanelKey) return;
+  menuPanelKey = key;
   const modeCards = MODES.map((mode, i) => `
-    <div class="card${i === live.selMode ? ' sel' : ''}">
+    <div class="card${i === live.selMode ? ' sel' : ''}" data-mode="${i}" role="button" tabindex="0">
       <b>${i + 1} \u00B7 ${mode.name}</b><small>${mode.blurb}</small>
     </div>`).join('');
   const skipCards = SKIPS.map((skip, i) => `
-    <div class="card${i === live.selSkip ? ' sel' : ''}">
+    <div class="card${i === live.selSkip ? ' sel' : ''}" data-skip="${i}" role="button" tabindex="0">
       <b>${'QWE'[i]} \u00B7 ${skip.name}</b><small>${skip.style}</small>
     </div>`).join('');
   menuPanel.innerHTML = `
@@ -351,32 +373,65 @@ function drawMenu(t = 0) {
     <div class="cards">${modeCards}</div>
     <div class="row-label">CPU SKIP</div>
     <div class="cards">${skipCards}</div>
-    <div class="keys">1/2/3 mode \u00B7 Q/W/E skip \u00B7 ENTER start
-      \u00B7 P puzzles \u00B7 V camera (3D / from above)</div>`;
+    <div class="start-row"><button id="menu-start" type="button">START MATCH</button>
+      <button id="menu-puzzles" type="button">24 PUZZLES</button></div>
+    <div class="keys">Click cards or 1/2/3 mode \u00B7 Q/W/E skip \u00B7 ENTER start
+      \u00B7 P puzzles \u00B7 V camera \u00B7 F fps</div>`;
+  menuPanel.querySelectorAll('[data-mode]').forEach((el) => {
+    el.addEventListener('click', () => { live.selMode = Number(el.dataset.mode); });
+  });
+  menuPanel.querySelectorAll('[data-skip]').forEach((el) => {
+    el.addEventListener('click', () => { live.selSkip = Number(el.dataset.skip); });
+  });
+  menuPanel.querySelector('#menu-start')
+    .addEventListener('click', () => startMatch());
+  menuPanel.querySelector('#menu-puzzles')
+    .addEventListener('click', () => { live.screen = 'puzzles'; });
 }
 
 function thrower() {
   return nextThrower(live.state.m);
 }
 
+function aimDelivery(team) {
+  live.delivery = { team, stage: 'aim', k: 0,
+    stone: { x: HACK.x - 30, y: HACK.y } };
+}
 function maybeCpu() {
   if (live.screen !== 'play') return;
   const who = thrower();
   if (!who) return;
+  aimDelivery(who);
   if (who === 'blue') {
     live.phase = 'cpuWait';
-    live.cpuTimer = 0.9;
+    live.cpuTimer = 1.1;
   } else {
     live.phase = 'aim';
   }
 }
 
-function release(team, tx, ty, power, spin, kind = 'draw') {
+const SLIDE_PX = 180; // hack -> release point, animated delivery
+function startDelivery(team, tx, ty, power, spin, kind = 'draw') {
+  live.delivery = {
+    team, stage: 'slide', k: 0, t: 0, dur: 1.45,
+    stone: { x: HACK.x - 30, y: HACK.y },
+    call: { tx, ty, power, spin, kind },
+  };
+  live.phase = 'delivery';
+}
+function releaseFromDelivery() {
+  const d = live.delivery;
+  const { tx, ty, power, spin, kind } = d.call;
+  const team = d.team;
   const { m, stones } = live.state;
-  const stone = newStone(team, HACK.x, HACK.y);
+  const stone = newStone(team, d.stone.x, d.stone.y);
   const v = releaseVelocity(HACK, tx, ty, power, spin);
-  stone.vx = v.vx;
-  stone.vy = v.vy;
+  const speed0 = Math.hypot(v.vx, v.vy);
+  const slide = Math.max(0, d.stone.x - HACK.x);
+  const kept = Math.sqrt(Math.max(0.05,
+    1 - (2 * FRICTION * slide) / (speed0 * speed0)));
+  stone.vx = v.vx * kept;
+  stone.vy = v.vy * kept;
   stone.spin = spin;
   stone.moving = true;
   stones.push(stone);
@@ -391,7 +446,12 @@ function release(team, tx, ty, power, spin, kind = 'draw') {
   live.branches = null;
   live.predicted = [];
   live.branchClock = 0;
-  live.phase = 'sliding';
+  live.phase = 'sliding'; // sweepers start now, not before
+  d.stage = 'released';
+  d.k = 0;
+}
+function release(team, tx, ty, power, spin, kind = 'draw') {
+  startDelivery(team, tx, ty, power, spin, kind);
 }
 
 function cpuThrow() {
@@ -465,11 +525,24 @@ function update(dt) {
     live.cpuTimer -= dt;
     if (live.cpuTimer <= 0) cpuThrow();
   }
+  if (live.phase === 'delivery' && live.delivery) {
+    const d = live.delivery;
+    d.t += dt;
+    d.k = Math.min(1, d.t / d.dur);
+    const ease = d.k * d.k * (3 - 2 * d.k);
+    d.stone.x = (HACK.x - 30) + (SLIDE_PX + 30) * ease;
+    d.stone.y = HACK.y + (d.call.ty - HACK.y) * 0.03 * ease;
+    if (d.k >= 1) releaseFromDelivery();
+    return;
+  }
+  if (live.delivery && live.delivery.stage === 'released') {
+    live.delivery.k = Math.min(1, live.delivery.k + dt / 1.2);
+  }
   if (live.phase !== 'sliding' || !live.hero) return;
 
   const hero = live.hero;
   const wantSweep = hero.team === 'red'
-    ? (live.mouse.down || live.keys.has(' '))
+    ? (live.mouse.down || live.keys.has(' ') || live.sweepHold)
     : live.cpuSweep;
   live.sweeping = !!(wantSweep && speed(hero) > 12);
   const wantCarve = hero.team === 'red'
@@ -500,7 +573,8 @@ function update(dt) {
       carveGroove(grooves, hero, live.state.throwId);
     }
   }
-  live.trail.push({ x: hero.x, y: hero.y });
+  live.trailTick = (live.trailTick || 0) + 1;
+  if (live.trailTick % 2 === 0) live.trail.push({ x: hero.x, y: hero.y });
   if (live.struck && live.struck.stone) {
     live.struck.trail.push({ x: live.struck.stone.x, y: live.struck.stone.y });
     live.struck.x = live.struck.stone.x;
@@ -513,7 +587,7 @@ function update(dt) {
   // arithmetic the cover prints.
   live.branchClock -= dt;
   if (live.branchClock <= 0 && speed(hero) > 20) {
-    live.branchClock = 0.5;
+    live.branchClock = 0.8;
     const snap = {
       m: clone(m), stones: clone(stones), grooves: clone(grooves),
       throwId: live.state.throwId,
@@ -577,7 +651,7 @@ function drawLive(t) {
   showOverlay(null);
   const s3 = arena();
   const scene = liveScene(t);
-  let hint = 'V \u2014 camera: 3D / from above';
+  let hint = 'V \u2014 camera: 3D / from above \u00B7 F fps';
   if (live.puzzle && live.phase === 'aim') {
     hint = `${live.puzzle.name}: ${live.puzzle.goal} \u00B7 aim, hold to charge`;
   } else if (live.phase === 'aim' || live.phase === 'charging') {
@@ -589,13 +663,17 @@ function drawLive(t) {
       ? 'Hold mouse / SPACE to sweep + carve the gold groove \u00B7 C disarms carve'
       : 'Hold mouse / SPACE to sweep \u00B7 C arms carve';
   } else if (live.phase === 'cpuWait') {
-    hint = `${live.state.m.skip.name} is calling the shot\u2026`;
+    hint = `${live.state.m.skip.name} is in the hack\u2026`;
+  } else if (live.phase === 'delivery') {
+    hint = live.delivery.team === 'red'
+      ? 'Delivering\u2026 get ready to sweep'
+      : `${live.state.m.skip.name} delivers\u2026`;
   } else if (live.banner) {
     hint = `${live.banner.title} \u2014 ${live.banner.lines.join(' \u00B7 ')}`;
   }
   s3.render({
     m: scene.m, stones: scene.stones, grooves: scene.grooves,
-    hero: scene.hero, heroTeam: live.hero ? live.hero.team : 'red',
+    hero: scene.hero,
     trail: scene.trail, predicted: scene.predicted,
     branches: scene.branches, sweeping: scene.sweeping,
     shout: live.sweeping ? 'HURRY HARD!' : '',
@@ -606,17 +684,122 @@ function drawLive(t) {
     ghost: scene.ghost,
     struck: scene.struck,
     aim: (live.phase === 'aim' || live.phase === 'charging') ? live.aim : null,
-    // Top-down is the same 3D scene from directly above — the only
-    // other camera. There is no 2D view to switch to.
+    // Camera rig: behind thrower (aim) -> delivery slide -> follow
+    // stone + sweepers -> house result. V still gives top-down.
+    camera: live.view === 'top' ? 'top'
+      : live.phase === 'aim' || live.phase === 'charging' ||
+        live.phase === 'cpuWait' ? 'aim'
+      : live.phase === 'delivery' ? 'delivery'
+      : live.phase === 'sliding' ? 'follow'
+      : 'house',
+    delivery: live.delivery,
+    heroTeam: live.hero ? live.hero.team
+      : live.delivery ? live.delivery.team : 'red',
     view: live.view === 'top' ? 'top' : undefined,
-    controls: {
-      kind: live.heroCall?.kind || (live.phase === 'aim' || live.phase === 'charging' ? 'aiming' : 'draw'),
-      power: live.heroCall?.power ?? live.power,
-      spin: live.heroCall?.spin ?? live.spin,
-      sweeping: live.sweeping, carve: live.carveArmed,
-    },
+    // Live play uses the clickable button bar; the broadcast control
+    // HUD remains in the frozen dossier shots.
+    controls: null,
     hint,
   }, t);
+}
+
+
+// ------------------------------------------------------ clickable UI
+//
+// Large on-screen buttons for every shot decision; keyboard and
+// mouse-charge keep working exactly as before. Shot presets set the
+// same aim/power the player could dial in by hand.
+const $ = (id) => document.getElementById(id);
+const SHOT_PRESETS = {
+  draw: { label: 'DRAW', power: 72 },
+  guard: { label: 'GUARD', power: 57 },
+  takeout: { label: 'TAKEOUT', power: 92 },
+};
+function applyShotPreset(kind) {
+  live.shotKind = kind;
+  const preset = SHOT_PRESETS[kind];
+  live.power = preset.power;
+  if (kind === 'guard') live.aim = { x: HOUSE.x - 230, y: HOUSE.y };
+  else if (kind === 'takeout') {
+    const blues = (live.state?.stones || [])
+      .filter((st) => st.team === 'blue' && !st.dead)
+      .sort((a, b) => Math.hypot(a.x - HOUSE.x, a.y - HOUSE.y) -
+        Math.hypot(b.x - HOUSE.x, b.y - HOUSE.y));
+    live.aim = blues.length
+      ? { x: blues[0].x, y: blues[0].y } : { x: HOUSE.x, y: HOUSE.y };
+  } else live.aim = { x: HOUSE.x, y: HOUSE.y };
+  syncButtons();
+}
+function canThrow() {
+  return live.screen === 'play' && live.phase === 'aim' && thrower() === 'red';
+}
+function throwNow() {
+  if (!canThrow()) return;
+  release('red', live.aim.x, live.aim.y, live.power, live.spin, live.shotKind);
+}
+let buttonsKey = '';
+function syncButtons() {
+  const key = [live.screen, live.phase, live.shotKind,
+    Math.round(live.power), live.spin, live.quality, live.view,
+    live.sweepHold].join('|');
+  if (key === buttonsKey) return;
+  buttonsKey = key;
+  const bar = $('buttons');
+  if (!bar) return;
+  bar.style.display = live.screen === 'play' ? 'flex' : 'none';
+  $('btn-shot').innerHTML =
+    `${SHOT_PRESETS[live.shotKind].label}<small>tap: change shot</small>`;
+  $('power-label').textContent = `POWER ${Math.round(live.power)}%`;
+  const range = $('power-range');
+  if (document.activeElement !== range) range.value = Math.round(live.power);
+  $('btn-curl-left').classList.toggle('sel', live.spin < 0);
+  $('btn-curl-right').classList.toggle('sel', live.spin > 0);
+  $('btn-throw').disabled = !canThrow();
+  $('btn-sweep').classList.toggle('held', live.sweepHold);
+  $('btn-camera').textContent = live.view === 'top' ? '3D VIEW' : 'TOP VIEW';
+  $('btn-quality').textContent = live.quality.toUpperCase();
+}
+function wireButtons() {
+  const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
+  on('btn-shot', 'click', () => {
+    const order = ['draw', 'guard', 'takeout'];
+    applyShotPreset(order[(order.indexOf(live.shotKind) + 1) % 3]);
+  });
+  on('btn-power-down', 'click', () => { live.power = clamp(live.power - 4, 5, 100); syncButtons(); });
+  on('btn-power-up', 'click', () => { live.power = clamp(live.power + 4, 5, 100); syncButtons(); });
+  on('power-range', 'input', (ev) => { live.power = Number(ev.target.value); buttonsKey = ''; syncButtons(); });
+  on('btn-curl-left', 'click', () => { live.spin = live.spin < 0 ? 0 : -1; syncButtons(); });
+  on('btn-curl-right', 'click', () => { live.spin = live.spin > 0 ? 0 : 1; syncButtons(); });
+  on('btn-throw', 'click', throwNow);
+  const sweepBtn = $('btn-sweep');
+  if (sweepBtn) {
+    const hold = (v) => (ev) => { ev.preventDefault(); live.sweepHold = v; syncButtons(); };
+    sweepBtn.addEventListener('pointerdown', hold(true));
+    sweepBtn.addEventListener('pointerup', hold(false));
+    sweepBtn.addEventListener('pointerleave', hold(false));
+    sweepBtn.addEventListener('pointercancel', hold(false));
+  }
+  on('btn-camera', 'click', () => { toggleView(); syncButtons(); });
+  on('btn-quality', 'click', () => toggleQuality());
+  on('btn-menu', 'click', () => {
+    live.screen = 'menu'; live.puzzle = null; menuPanelKey = ''; syncButtons();
+  });
+  on('btn-restart', 'click', () => {
+    if (live.puzzle) startPuzzle(live.puzzleSel);
+    else if (live.screen === 'play') startMatch();
+    syncButtons();
+  });
+  // Buttons must never start a canvas charge/sweep underneath.
+  const bar = $('buttons');
+  if (bar) {
+    bar.addEventListener('mousedown', (ev) => ev.stopPropagation());
+    bar.addEventListener('touchstart', (ev) => ev.stopPropagation(), { passive: true });
+  }
+}
+function toggleQuality() {
+  live.quality = live.quality === 'high' ? 'low' : 'high';
+  arena().setQualityMode(live.quality);
+  syncButtons();
 }
 
 // ---------------------------------------------------------------- input
@@ -669,6 +852,7 @@ wrap.addEventListener('mousemove', (ev) => {
 });
 
 wrap.addEventListener('mousedown', (ev) => {
+  if (ev.target.closest('#buttons, .panel')) return;
   const p = canvasPos(ev);
   live.mouse.down = true;
   if (live.screen === 'puzzles') {
@@ -681,10 +865,7 @@ wrap.addEventListener('mousedown', (ev) => {
     if (idx >= 0) startPuzzle(idx);
     return;
   }
-  if (live.screen === 'menu') {
-    startMatch();
-    return;
-  }
+  if (live.screen === 'menu') return; // cards + START button are clickable
   if (live.phase === 'aim' && thrower() === 'red') {
     live.phase = 'charging';
     live.power = 30;
@@ -696,14 +877,20 @@ window.addEventListener('mouseup', () => {
   const wasDown = live.mouse.down;
   live.mouse.down = false;
   if (wasDown && live.screen === 'play' && live.phase === 'charging') {
-    release('red', live.aim.x, live.aim.y, live.power, live.spin);
+    release('red', live.aim.x, live.aim.y, live.power, live.spin, live.shotKind);
   }
 });
 
 window.addEventListener('keydown', (ev) => {
   const key = ev.key.toLowerCase();
   live.keys.add(key);
-  if (key === 'v') toggleView();
+  if (key === 'v') { toggleView(); syncButtons(); }
+  if (key === 'f') {
+    live.fpsShow = !live.fpsShow;
+    const el = $('fps');
+    if (el) el.style.display = live.fpsShow ? 'block' : 'none';
+  }
+  if (key === 'g') toggleQuality();
   if (key === 'c') live.carveArmed = !live.carveArmed;
   if (live.screen === 'puzzles') {
     if (key === 'arrowright') live.puzzleSel = Math.min(23, live.puzzleSel + 1);
@@ -723,9 +910,11 @@ window.addEventListener('keydown', (ev) => {
     if (key === 'enter' || key === ' ') startMatch();
     return;
   }
-  if (key === 'a') live.spin = -1;
-  if (key === 'd') live.spin = 1;
-  if (key === 's') live.spin = 0;
+  if (key === 'a') { live.spin = -1; syncButtons(); }
+  if (key === 'd') { live.spin = 1; syncButtons(); }
+  if (key === 's') { live.spin = 0; syncButtons(); }
+  if (key === 'm') { live.screen = 'menu'; live.puzzle = null; menuPanelKey = ''; syncButtons(); return; }
+  if (key === 'r' && !live.puzzle) { startMatch(); syncButtons(); return; }
   if (live.puzzle && live.phase === 'puzzleDone') {
     if (key === 'enter' || key === 'escape') { live.screen = 'puzzles'; live.puzzle = null; }
     if (key === 'r') startPuzzle(live.puzzleSel);
@@ -746,7 +935,7 @@ window.addEventListener('keyup', (ev) => {
   const key = ev.key.toLowerCase();
   live.keys.delete(key);
   if (key === ' ' && live.screen === 'play' && live.phase === 'charging') {
-    release('red', live.aim.x, live.aim.y, live.power, live.spin);
+    release('red', live.aim.x, live.aim.y, live.power, live.spin, live.shotKind);
   }
 });
 
@@ -755,6 +944,7 @@ window.addEventListener('keyup', (ev) => {
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 if (shot) {
+  document.body.classList.add('shot');
   drawShot(shot);
   // Test hook (?shot=cover&hudrects=1): publish the on-screen box of
   // every visible HUD element so hud-overlap.test.js can prove no
@@ -776,7 +966,19 @@ if (shot) {
     document.body.appendChild(pre);
   }
 } else {
+  wireButtons();
+  if (params.get('quality') === 'low') {
+    live.quality = 'low';
+    arena().setQualityMode('low');
+  }
+  syncButtons();
+  // Draw one frame synchronously at boot: the first presented frame
+  // is the arena, never a blank cleared buffer while rAF warms up.
+  drawLive(performance.now() / 1000);
   let last = performance.now();
+  let fpsFrames = 0;
+  let fpsWindowStart = performance.now();
+  let lastQualityChange = 0;
   let quality = 1;
   let slowFrames = 0;
   let fastFrames = 0;
@@ -795,20 +997,38 @@ if (shot) {
       remaining -= step;
     }
     drawLive(now / 1000);
-    // Dynamic resolution toward the 60 fps target: three slow
-    // frames step the render scale down, two seconds of headroom
-    // step it back up. Simulation timing is untouched.
+    syncButtons();
+    // FPS counter (key F): measured rAF rate over a 500 ms window.
+    fpsFrames += 1;
+    if (live.fpsShow && now - fpsWindowStart >= 500) {
+      const el = $('fps');
+      if (el) el.textContent =
+        `FPS ${Math.round(fpsFrames * 1000 / (now - fpsWindowStart))}` +
+        ` \u00B7 ${live.quality.toUpperCase()}`;
+      fpsFrames = 0;
+      fpsWindowStart = now;
+    } else if (now - fpsWindowStart >= 500) {
+      fpsFrames = 0;
+      fpsWindowStart = now;
+    }
+    // Dynamic resolution toward the 60 fps target, with hysteresis:
+    // 6 slow frames step down, 240 fast frames step up, and at most
+    // one change per 2.5 s. Resize thrash was a blank-frame source;
+    // setQuality itself is applied inside render() (scene3d.js).
+    const canChange = now - lastQualityChange > 2500;
     if (dt > 1 / 50 && quality > 0.6) {
-      if (++slowFrames >= 3) {
-        quality = Math.max(0.6, quality - 0.1);
+      if (++slowFrames >= 6 && canChange) {
+        quality = Math.max(0.6, quality - 0.15);
         arena().setQuality(quality);
+        lastQualityChange = now;
         slowFrames = 0;
       }
       fastFrames = 0;
     } else if (dt < 1 / 75 && quality < 1) {
-      if (++fastFrames >= 120) {
+      if (++fastFrames >= 240 && canChange) {
         quality = Math.min(1, quality + 0.15);
         arena().setQuality(quality);
+        lastQualityChange = now;
         fastFrames = 0;
       }
       slowFrames = 0;

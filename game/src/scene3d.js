@@ -195,25 +195,61 @@ function channelRibbon(points, width, profile) {
   return m;
 }
 
-function buildArena(scene) {
-  // Apron fills every edge of the frame — no sky, no dark border.
-  const apron = new THREE.Mesh(
-    new THREE.PlaneGeometry(46, 46),
-    new THREE.MeshStandardMaterial({ color: 0xaebfd2, roughness: 0.95 }));
-  apron.rotation.x = -Math.PI / 2;
-  apron.position.set(0, -0.02, -4);
-  apron.receiveShadow = true;
-  scene.add(apron);
-  for (const lx of [-6.4, 6.4]) {
-    const strip = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 15.6),
-      new THREE.MeshStandardMaterial({ color: 0xc2d2e2, roughness: 0.6 }));
-    strip.rotation.x = -Math.PI / 2;
-    strip.position.set(lx, -0.012, -4.1);
-    strip.receiveShadow = true;
-    scene.add(strip);
-  }
 
-  // Pebbled sheet.
+// Merge static arena geometry (apron, strips, house discs, lines,
+// tiers, rails) into ONE vertex-coloured mesh: ~30 draw calls become 1.
+function mergeStatic(parts) {
+  const pos = [], nor = [], col = [];
+  const c = new THREE.Color();
+  for (const { geo, matrix, color } of parts) {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    g.applyMatrix4(matrix);
+    const pa = g.attributes.position, na = g.attributes.normal;
+    c.setHex(color);
+    for (let i = 0; i < pa.count; i++) {
+      pos.push(pa.getX(i), pa.getY(i), pa.getZ(i));
+      nor.push(na.getX(i), na.getY(i), na.getZ(i));
+      col.push(c.r, c.g, c.b);
+    }
+    g.dispose();
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.85 }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(),
+  _e = new THREE.Euler(), _v = new THREE.Vector3(), _one = new THREE.Vector3(1, 1, 1);
+function flatPart(geo, x, y, z, color, ry = 0) {
+  _e.set(-Math.PI / 2, 0, ry); _q.setFromEuler(_e); _v.set(x, y, z);
+  return { geo, matrix: new THREE.Matrix4().compose(_v.clone(), _q.clone(), _one), color };
+}
+function boxPart(w, h, d, x, y, z, color, ry = 0) {
+  _e.set(0, ry, 0); _q.setFromEuler(_e); _v.set(x, y, z);
+  return { geo: new THREE.BoxGeometry(w, h, d),
+    matrix: new THREE.Matrix4().compose(_v.clone(), _q.clone(), _one), color };
+}
+function disposeGroup(group) {
+  if (!group) return;
+  group.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material])
+      .forEach((m) => { if (m.map && m.map !== shardTex && m.map !== burstTex) m.map.dispose(); m.dispose(); });
+  });
+}
+
+function buildArena(scene) {
+  // Apron, strips, house discs and sheet lines: merged static mesh.
+  const statics = [];
+  statics.push(flatPart(new THREE.PlaneGeometry(46, 46), 0, -0.02, -4, 0xaebfd2));
+  for (const lx of [-6.4, 6.4]) {
+    statics.push(flatPart(new THREE.PlaneGeometry(2.6, 15.6), lx, -0.012, -4.1, 0xc2d2e2));
+  }
+  // Pebbled sheet (textured, stays its own mesh).
   const iceTex = canvasTexture(512, 512, (ctx) => {
     ctx.fillStyle = '#edf2f7'; ctx.fillRect(0, 0, 512, 512);
     let seed = 29;
@@ -223,7 +259,7 @@ function buildArena(scene) {
       ctx.fillStyle = `rgb(${v - 14},${v - 6},${v + 2})`;
       ctx.beginPath(); ctx.arc(rnd() * 512, rnd() * 512, 0.7 + rnd() * 1.5, 0, 7); ctx.fill();
     }
-    for (let i = 0; i < 46; i++) { // skate/sweep scuffs
+    for (let i = 0; i < 46; i++) {
       ctx.strokeStyle = 'rgba(170,190,208,0.20)';
       ctx.lineWidth = 1 + rnd() * 2;
       ctx.beginPath();
@@ -241,31 +277,20 @@ function buildArena(scene) {
   sheet.position.set(0, 0, -4.1);
   sheet.receiveShadow = true;
   scene.add(sheet);
-
-  // House: filled rings at the game's own radii.
-  const disc = (r, color, y) => {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(r, 72),
-      new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));
-    m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true;
-    scene.add(m);
-  };
-  disc(HOUSE.r12 * SCALE, 0x2456b8, 0.003);
-  disc(HOUSE.r8 * SCALE, 0xf4f7fa, 0.005);
-  disc(HOUSE.r4 * SCALE, 0xc22424, 0.007);
-  disc(HOUSE.button * SCALE, 0xf4f7fa, 0.009);
-
-  const line = (w, l, x, z, color, opacity = 0.55) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity }));
-    m.rotation.x = -Math.PI / 2; m.position.set(x, 0.004, z);
-    scene.add(m);
-  };
-  line(0.035, 15.2, 0, -4.1, 0x2b5ea7, 0.30);                    // centre
-  line(7.4, 0.06, 0, (HOG_X - HOUSE.x) * SCALE, 0xc22424, 0.65); // hog
-  line(7.4, 0.045, 0, 0, 0x2b5ea7, 0.45);                        // tee
-  line(7.4, 0.045, 0, (HACK.x - HOUSE.x) * SCALE, 0x2b5ea7, 0.4);
-  line(0.05, 15.6, -3.55, -4.1, 0x2b5ea7, 0.35);
-  line(0.05, 15.6, 3.55, -4.1, 0x2b5ea7, 0.35);
+  // House rings at the game's own radii + sheet lines, into the merge.
+  statics.push(flatPart(new THREE.CircleGeometry(HOUSE.r12 * SCALE, 56), 0, 0.003, 0, 0x2456b8));
+  statics.push(flatPart(new THREE.CircleGeometry(HOUSE.r8 * SCALE, 48), 0, 0.005, 0, 0xf4f7fa));
+  statics.push(flatPart(new THREE.CircleGeometry(HOUSE.r4 * SCALE, 40), 0, 0.007, 0, 0xc22424));
+  statics.push(flatPart(new THREE.CircleGeometry(HOUSE.button * SCALE, 28), 0, 0.009, 0, 0xf4f7fa));
+  statics.push(flatPart(new THREE.PlaneGeometry(0.035, 15.2), 0, 0.004, -4.1, 0x7d9cc4));
+  statics.push(flatPart(new THREE.PlaneGeometry(7.4, 0.06), 0, 0.004, (HOG_X - HOUSE.x) * SCALE, 0xd96a6a));
+  statics.push(flatPart(new THREE.PlaneGeometry(7.4, 0.045), 0, 0.004, 0, 0x7d9cc4));
+  statics.push(flatPart(new THREE.PlaneGeometry(7.4, 0.045), 0, 0.004, (HACK.x - HOUSE.x) * SCALE, 0x7d9cc4));
+  statics.push(flatPart(new THREE.PlaneGeometry(0.05, 15.6), -3.55, 0.004, -4.1, 0x7d9cc4));
+  statics.push(flatPart(new THREE.PlaneGeometry(0.05, 15.6), 3.55, 0.004, -4.1, 0x7d9cc4));
+  // Hack footholds behind the delivery stone.
+  statics.push(boxPart(0.34, 0.05, 0.10, -0.14, 0.025, (HACK.x - HOUSE.x) * SCALE - 0.30, 0x33475e));
+  statics.push(boxPart(0.34, 0.05, 0.10, 0.20, 0.025, (HACK.x - HOUSE.x) * SCALE - 0.30, 0x33475e));
 
   // Boards with the wordmark, both sides and behind the house.
   const boardTex = canvasTexture(1024, 64, (ctx, w, h) => {
@@ -293,10 +318,7 @@ function buildArena(scene) {
     b.position.set(x, 0.25, z); b.rotation.y = ry;
     b.castShadow = true; b.receiveShadow = true;
     scene.add(b);
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, 0.13),
-      new THREE.MeshStandardMaterial({ color: 0x14335e, roughness: 0.5 }));
-    rail.position.set(x, 0.525, z); rail.rotation.y = ry;
-    scene.add(rail);
+    statics.push(boxPart(w, 0.05, 0.13, x, 0.525, z, 0x14335e, ry));
   };
   board(15.6, -3.95, -4.1, -Math.PI / 2);
   board(15.6, 3.95, -4.1, Math.PI / 2);
@@ -320,23 +342,18 @@ function buildArena(scene) {
       crowdAt.push({ x: x + rnd() * 0.18, y: 0.36 + row * 0.36, z: 4.45 + row * 0.60, s: 0.92 + rnd() * 0.20, arm: rnd() });
     }
   }
-  const tierMat = new THREE.MeshStandardMaterial({ color: 0x54687e, roughness: 0.95 });
   for (let row = 0; row < 3; row++) {
-    const tier = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.36 + row * 0.36, 15.4), tierMat);
-    tier.position.set(4.85 + row * 0.60, (0.36 + row * 0.36) / 2, -4.1);
-    scene.add(tier);
-    const tierL = tier.clone();
-    tierL.position.x = -4.85 - row * 0.60;
-    scene.add(tierL);
-    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.36 + row * 0.36, 0.60), tierMat);
-    tier2.position.set(0, (0.36 + row * 0.36) / 2, 4.45 + row * 0.60);
-    scene.add(tier2);
+    const th = 0.36 + row * 0.36;
+    statics.push(boxPart(0.60, th, 15.4, 4.85 + row * 0.60, th / 2, -4.1, 0x54687e));
+    statics.push(boxPart(0.60, th, 15.4, -4.85 - row * 0.60, th / 2, -4.1, 0x54687e));
+    statics.push(boxPart(7.8, th, 0.60, 0, th / 2, 4.45 + row * 0.60, 0x54687e));
   }
+  scene.add(mergeStatic(statics));
   // Seated spectators: short wide torsos, a shoulder mass, small heads,
   // dark desaturated winter colours — a soft dark band, never pins.
-  const bodyGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.30, 9);
-  const shoulderGeo = new THREE.SphereGeometry(0.155, 10, 8);
-  const headGeo = new THREE.SphereGeometry(0.068, 10, 8);
+  const bodyGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.30, 7);
+  const shoulderGeo = new THREE.SphereGeometry(0.155, 8, 6);
+  const headGeo = new THREE.SphereGeometry(0.068, 8, 6);
   const crowdMat = () => new THREE.MeshStandardMaterial({ color: 0x8e99a6, roughness: 0.95 });
   const bodies = new THREE.InstancedMesh(bodyGeo, crowdMat(), crowdAt.length);
   const shoulders = new THREE.InstancedMesh(shoulderGeo, crowdMat(), crowdAt.length);
@@ -365,11 +382,11 @@ function buildArena(scene) {
   // Natural crowd arms, two segments with an elbow bend — raised in
   // a V, clapping overhead, one hand up holding a flag, or resting
   // down along the body. Never a straight horizontal T-pose.
-  const armGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.24, 7);
+  const armGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.24, 6);
   armGeo.translate(0, 0.12, 0);
-  const foreGeo = new THREE.CylinderGeometry(0.026, 0.034, 0.22, 7);
+  const foreGeo = new THREE.CylinderGeometry(0.026, 0.034, 0.22, 6);
   foreGeo.translate(0, 0.11, 0);
-  const handGeo = new THREE.SphereGeometry(0.038, 8, 7);
+  const handGeo = new THREE.SphereGeometry(0.038, 6, 5);
   const arms = new THREE.InstancedMesh(armGeo, crowdMat(), crowdAt.length * 2);
   const fores = new THREE.InstancedMesh(foreGeo, crowdMat(), crowdAt.length * 2);
   const hands = new THREE.InstancedMesh(handGeo, crowdMat(), crowdAt.length * 2);
@@ -410,24 +427,26 @@ function buildArena(scene) {
   });
   q.identity();
   scene.add(arms, fores, hands);
-  // Hand flags in the stands: team colours + gold, on thin poles.
+  // Hand flags in the stands: instanced poles + flags (2 draw calls).
   const flagCols = [0xd92b2b, 0x2456d6, 0xffd34d, 0xffffff];
-  let fi = 0;
-  for (const p of crowdAt) {
-    if (p.arm <= 0.86) continue;
-    fi += 1;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.85, 6),
-      new THREE.MeshStandardMaterial({ color: 0x8a93a0, roughness: 0.6 }));
-    pole.position.set(p.x + 0.22, p.y + 0.85, p.z);
-    pole.rotation.z = -0.18;
-    scene.add(pole);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.26),
-      new THREE.MeshStandardMaterial({ color: flagCols[fi % 4], roughness: 0.85,
-        side: THREE.DoubleSide }));
-    flag.position.set(p.x + 0.42, p.y + 1.12, p.z);
-    flag.rotation.y = (fi % 5) * 0.35 - 0.7;
-    scene.add(flag);
-  }
+  const flagAt = crowdAt.filter((p) => p.arm > 0.86);
+  const poles = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.012, 0.012, 0.85, 6),
+    new THREE.MeshStandardMaterial({ color: 0x8a93a0, roughness: 0.6 }),
+    Math.max(1, flagAt.length));
+  const flags = new THREE.InstancedMesh(
+    new THREE.PlaneGeometry(0.42, 0.26),
+    new THREE.MeshStandardMaterial({ roughness: 0.85, side: THREE.DoubleSide }),
+    Math.max(1, flagAt.length));
+  flagAt.forEach((p, i) => {
+    _e.set(0, 0, -0.18); _q.setFromEuler(_e); _v.set(p.x + 0.22, p.y + 0.85, p.z);
+    poles.setMatrixAt(i, _m4.compose(_v, _q, _one));
+    _e.set(0, (i % 5) * 0.35 - 0.7, 0); _q.setFromEuler(_e); _v.set(p.x + 0.42, p.y + 1.12, p.z);
+    flags.setMatrixAt(i, _m4.compose(_v, _q, _one));
+    flags.setColorAt(i, col.setHex(flagCols[i % 4]));
+  });
+  poles.count = flags.count = flagAt.length;
+  scene.add(poles, flags);
 
   // Arena walls: pale panels with a light strip, closing the frame.
   const wallTex = canvasTexture(1024, 256, (ctx, w, h) => {
@@ -470,10 +489,21 @@ function buildArena(scene) {
   const endWall = new THREE.Mesh(new THREE.PlaneGeometry(24, 7), wallMat);
   endWall.position.set(0, 3.5, 8.2); endWall.rotation.y = Math.PI;
   scene.add(endWall);
+  // Low quality hides crowd detail (arms/flags) and thins the crowd.
+  return { crowdDetail: [arms, fores, hands, poles, flags],
+    crowdCore: [bodies, shoulders, heads], crowdCount: crowdAt.length };
 }
 
 export function createScene3D(container, hud) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true, powerPreference: 'high-performance' });
+  // Blank-frame fix: the clear colour is the arena background, and
+  // quality/resize changes are only APPLIED at the start of render()
+  // (pendingQuality below), never between frames. renderer.setSize()
+  // clears the WebGL drawing buffer; applying it outside the frame
+  // let the compositor/screencast present one cleared (blank) frame —
+  // the blank frames in the gameplay video. Applied inside render(),
+  // the same task redraws before anything is presented.
   // Perf budget for a normal laptop at 60 fps: cap the pixel ratio,
   // and let main.js scale it down dynamically if frame times slip
   // (setQuality below). The crowd is instanced (6 draw calls for
@@ -481,6 +511,9 @@ export function createScene3D(container, hud) {
   // the frame counter says so — static shadows, refreshed at 6 Hz
   // while stones move, which the eye cannot catch on ice.
   let qualityScale = 1;
+  let qualityMode = 'high'; // high: PR cap 1.5 + shadows; low: PR cap 1, no shadows, thin crowd
+  let pendingQuality = null;
+  const prCap = () => qualityMode === 'low' ? 1 : 1.5;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -517,7 +550,7 @@ export function createScene3D(container, hud) {
   scene.add(faceFill);
   scene.add(new THREE.AmbientLight(0xeaf2fb, 0.38));
 
-  buildArena(scene);
+  const arenaRefs = buildArena(scene);
 
   // Players: same skinned mesh, team kits. Sweeping pair + skip for the
   // team throwing, watching pair for the opponents.
@@ -541,7 +574,9 @@ export function createScene3D(container, hud) {
       const broom = buildBroom(team); // parented to the wrist bone on pose
       return { p, broom };
     });
-    teams[team] = { sweepers, skip, skipBroom, watchers };
+    const thrower = makePlayer(team);
+    const throwerBroom = buildBroom(team);
+    teams[team] = { sweepers, skip, skipBroom, watchers, thrower, throwerBroom };
   }
 
   // Stone pool, granite with team cap, at game proportion.
@@ -577,6 +612,15 @@ export function createScene3D(container, hud) {
     }
   }
 
+  // Delivery stone shown in the thrower's hand before release.
+  const deliveryStones = {};
+  for (const team of ['red', 'blue']) {
+    const ds = buildStone(team);
+    ds.scale.setScalar(1.95);
+    ds.visible = false;
+    scene.add(ds);
+    deliveryStones[team] = ds;
+  }
   const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.32, 40),
     new THREE.MeshBasicMaterial({ color: 0xd92b2b, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
   aimRing.rotation.x = -Math.PI / 2; aimRing.position.y = 0.02; aimRing.visible = false;
@@ -588,6 +632,7 @@ export function createScene3D(container, hud) {
   let ghostGroup = null;
   let fxGroup = null;
   let hudKey = '';
+  let hudControlsKey = '';
   let frameCount = 0;
   let lastView = null;
   const camTarget = new THREE.Vector3(0.42, 0, -2.78);
@@ -597,7 +642,7 @@ export function createScene3D(container, hud) {
     const keyStr = grooves.length + ':' + (grooves[grooves.length - 1]?.x ?? 0).toFixed(0);
     if (keyStr === grooveKey) return;
     grooveKey = keyStr;
-    if (grooveGroup) { scene.remove(grooveGroup); }
+    if (grooveGroup) { scene.remove(grooveGroup); disposeGroup(grooveGroup); }
     grooveGroup = new THREE.Group();
     const bySrc = new Map();
     for (const g of grooves) {
@@ -621,8 +666,13 @@ export function createScene3D(container, hud) {
     scene.add(grooveGroup);
   }
 
+  let trailKey = '';
   function rebuildTrail(trail) {
-    if (trailGroup) scene.remove(trailGroup);
+    const key = trail && trail.length
+      ? `${trail.length >> 1}:${trail[trail.length - 1].x.toFixed(0)}` : '0';
+    if (key === trailKey) return;
+    trailKey = key;
+    if (trailGroup) { scene.remove(trailGroup); disposeGroup(trailGroup); }
     trailGroup = new THREE.Group();
     if (trail && trail.length > 1) {
       const pts = trail.filter((_, i) => i % 2 === 0 || i === trail.length - 1);
@@ -634,8 +684,13 @@ export function createScene3D(container, hud) {
     scene.add(trailGroup);
   }
 
+  let predictedKey = '';
   function rebuildPredicted(predicted) {
-    if (predictedLine) { scene.remove(predictedLine); predictedLine = null; }
+    const key = predicted && predicted.length
+      ? `${predicted.length}:${predicted[predicted.length - 1].x.toFixed(0)},${predicted[predicted.length - 1].y.toFixed(0)}` : '0';
+    if (key === predictedKey) return;
+    predictedKey = key;
+    if (predictedLine) { scene.remove(predictedLine); disposeGroup(predictedLine); predictedLine = null; }
     if (!predicted || predicted.length < 2) return;
     const pts = predicted.map((p) => {
       const v = toWorld(p.x, p.y); v.y = 0.03; return v;
@@ -657,8 +712,13 @@ export function createScene3D(container, hud) {
   // The no-groove ghost: the same release re-simulated with the
   // grooves taken away (sim.js ghostOf). Drawn from the hero stone
   // onward as a fat dashed red path ending in an X where it stops.
+  let ghostKey = '';
   function rebuildGhost(ghost, hero) {
-    if (ghostGroup) { scene.remove(ghostGroup); ghostGroup = null; }
+    const key = ghost && ghost.length
+      ? `${ghost.length}:${hero ? Math.round(hero.x / 24) : 0}` : '0';
+    if (key === ghostKey) return;
+    ghostKey = key;
+    if (ghostGroup) { scene.remove(ghostGroup); disposeGroup(ghostGroup); ghostGroup = null; }
     if (!ghost || ghost.length < 2) return;
     const from = hero ? ghost.filter((p) => p.x >= hero.x - 30) : ghost;
     ghostGroup = dashedRibbon(from.length > 1 ? from : ghost, 0.075, 0xd92b2b, 0.028);
@@ -667,8 +727,17 @@ export function createScene3D(container, hud) {
 
   // Motion trail spray + struck-stone escape trail, rebuilt per frame
   // from state (cheap: a few hundred points).
+  let fxKey = '';
   function rebuildFx(state) {
-    if (fxGroup) scene.remove(fxGroup);
+    const heroBucket = state.hero
+      ? Math.round(state.hero.x / 18) + ':' + Math.round(state.hero.y / 18) : '-';
+    const struckBucket = state.struck && state.struck.trail
+      ? state.struck.trail.length >> 1 : 0;
+    const key = heroBucket + '|' + struckBucket + '|' +
+      (state.sweeping ? 1 : 0);
+    if (key === fxKey) return;
+    fxKey = key;
+    if (fxGroup) { scene.remove(fxGroup); disposeGroup(fxGroup); }
     fxGroup = new THREE.Group();
     const { hero, struck } = state;
     if (hero && Math.hypot(hero.vx || 0, hero.vy || 0) > 20) {
@@ -779,7 +848,12 @@ export function createScene3D(container, hud) {
     scene.add(fxGroup);
   }
 
+  let lastT = null;
   function render(state, t) {
+    if (pendingQuality) { const q = pendingQuality; pendingQuality = null; q(); }
+    const rawDt = lastT === null ? 0.016 : Math.max(0, t - lastT);
+    const dt = Math.min(0.05, rawDt);
+    lastT = t;
     const { m, stones, grooves, hero } = state;
     const view = state.view || 'cover';
     const heroTeam = hero ? hero.team : (state.heroTeam || 'red');
@@ -847,6 +921,20 @@ export function createScene3D(container, hud) {
         p.stand(t + i * 1.7, 'celebrate', broom);
         return;
       }
+      if (!hero && (state.camera === 'aim' || state.camera === 'delivery' ||
+          state.camera === 'menu')) {
+        // Sweepers wait at the hog line while the thrower delivers;
+        // they only start once the stone is released.
+        const wx = side * 2.35, wz = -5.4 + (side > 0 ? 0.7 : 0);
+        const damp = state.camera === 'menu' ? 1 : Math.min(1, dt * 3 + 0.02);
+        p.mesh.position.x += (wx - p.mesh.position.x) * damp;
+        p.mesh.position.z += (wz - p.mesh.position.z) * damp;
+        p.mesh.position.y = 0;
+        p.mesh.rotation.y = Math.PI + side * 0.35;
+        p.setExpression('strain');
+        p.stand(t + i * 1.7, i ? 'lean' : 'watch', broom);
+        return;
+      }
       // Beside the stone, never over the groove: both bodies stand
       // well clear of the gold bed (groove half-width ~0.48m), the
       // front sweeper level with the stone instead of ahead of it.
@@ -893,40 +981,103 @@ export function createScene3D(container, hud) {
       p.stand(t + i * 2.3, i ? 'lean' : 'watch', broom);
     });
 
+
+    // Thrower at the hack: crouches, pushes off, slides with the
+    // stone and releases it — player and CPU alike. After release
+    // they rise and step to the boards while the sweepers work.
+    const delivery = state.delivery || null;
+    for (const team of ['red', 'blue']) {
+      const th = teams[team].thrower, thBroom = teams[team].throwerBroom;
+      const isThrowing = delivery && delivery.team === team;
+      th.mesh.visible = !!isThrowing;
+      thBroom.visible = !!isThrowing;
+      deliveryStones[team].visible = !!(isThrowing && delivery.stage !== 'released');
+      if (!isThrowing) continue;
+      const stoneW = toWorld(delivery.stone.x, delivery.stone.y);
+      deliveryStones[team].position.set(stoneW.x, 0, stoneW.z);
+      if (delivery.stage === 'released') {
+        // Rise at the release point, then drift to the near boards.
+        const sideX = team === 'red' ? -3.05 : 3.05;
+        const damp = Math.min(1, dt * 1.6 + 0.01);
+        th.mesh.position.x += (sideX - th.mesh.position.x) * damp;
+        th.mesh.position.z += (stoneW.z - 0.4 - th.mesh.position.z) * damp;
+        th.mesh.rotation.y += ((team === 'red' ? Math.PI / 2 : -Math.PI / 2) -
+          th.mesh.rotation.y) * damp;
+        th.setExpression('strain');
+        th.deliver(Math.min(1, 0.85 + delivery.k * 0.15), thBroom);
+      } else {
+        th.mesh.position.set(stoneW.x - 0.02, 0, stoneW.z - 0.58);
+        th.mesh.rotation.y = 0; // facing the house, down the sheet
+        th.setExpression('strain');
+        th.deliver(delivery.k || 0, thBroom);
+      }
+    }
+
     // One 3D renderer, four cameras. Cover: high three-quarter with
     // the whole groove, house, both sweepers and brooms in frame.
     // Top: straight down the sheet, house to the right. Takeout:
     // tighter on the house and the struck stone flying out. End:
     // wider, players around the house, banner clear of the stones.
     camera.up.set(0, 1, 0);
-    if (view === 'top') {
+    const camMode = state.camera || view;
+    const snap = view === 'top' || view === 'takeout' || view === 'end' ||
+      state.view === 'cover';
+    if (view === 'top' || camMode === 'top') {
       camera.up.set(1, 0, 0);
       camera.position.set(0, 9.6, -3.55);
       camera.lookAt(0, 0, -3.55);
+      camPos.copy(camera.position); camTarget.set(0, 0, -3.55);
     } else if (view === 'takeout') {
-      // Close on the impact, house filling the background: shooter
-      // and struck stone big in frame, readable with no banner.
       camera.position.set(-3.15, 1.25, -3.05);
       camera.lookAt(-0.85, 0.05, 0.20);
+      camPos.copy(camera.position); camTarget.set(-0.85, 0.05, 0.20);
     } else if (view === 'end') {
-      // Low and close on the celebration, house and stones at their
-      // feet — a different frame from every other shot.
       camera.position.set(-2.45, 1.55, -4.55);
       camera.lookAt(0.30, 0.55, -0.05);
+      camPos.copy(camera.position); camTarget.set(0.30, 0.55, -0.05);
     } else if (state.view === 'cover') {
       camera.position.set(-3.25, 5.35, -8.85);
       camera.lookAt(0.38, 0, -2.85);
+      camPos.copy(camera.position); camTarget.set(0.38, 0, -2.85);
     } else {
-      // Live play: ease with the stone in flight.
-      const wantZ = hero ? Math.max(-3.5, Math.min(-2.4, heroPos.z * 0.40 - 0.50)) : -2.8;
-      camTarget.z += (wantZ - camTarget.z) * 0.04;
-      camPos.set(camTarget.x - 3.35, 5.55, camTarget.z - 6.10);
+      // Live camera rig, smoothly damped between shots:
+      // aim (behind thrower at the hack, down the sheet) ->
+      // delivery (tracking the slide) -> follow (stone + sweepers)
+      // -> house (result). V still gives top-down, above.
+      const wantPos = new THREE.Vector3();
+      const wantTgt = new THREE.Vector3();
+      const hackW = toWorld(HACK.x, HACK.y);
+      if (camMode === 'aim' || camMode === 'menu') {
+        const aimW = state.aim ? toWorld(state.aim.x, state.aim.y)
+          : new THREE.Vector3(0, 0, 0);
+        if (camMode === 'menu') {
+          wantPos.set(-3.7, 4.75, -6.9); wantTgt.set(0.42, 0, -2.78);
+        } else {
+          wantPos.set(aimW.x * 0.18, 2.40, hackW.z - 3.15);
+          wantTgt.set(aimW.x * 0.55, 0.05, -2.6);
+        }
+      } else if (camMode === 'delivery' && delivery) {
+        const stoneW = toWorld(delivery.stone.x, delivery.stone.y);
+        wantPos.set(stoneW.x * 0.45 - 0.7, 1.85, stoneW.z - 3.1);
+        wantTgt.set(stoneW.x * 0.7, 0.05, stoneW.z + 3.4);
+      } else if (camMode === 'house') {
+        wantPos.set(-3.15, 3.35, -4.9); wantTgt.set(0.1, 0, 0.25);
+      } else { // follow the stone with its sweepers
+        wantPos.set(heroPos.x - 3.45, 2.85, heroPos.z - 3.35);
+        wantTgt.set(heroPos.x * 0.62, 0.05, heroPos.z + 1.35);
+      }
+      // Wall-clock damping (rawDt): transitions take ~1 s of real
+      // time even when frames are slow, never 20 s of clamped steps.
+      const k = snap ? 1 : 1 - Math.exp(-Math.min(0.5, rawDt) * 2.6);
+      camPos.lerp(wantPos, k);
+      camTarget.lerp(wantTgt, k);
       camera.position.copy(camPos);
-      camera.lookAt(camTarget.x, 0, camTarget.z);
+      camera.lookAt(camTarget);
     }
 
     frameCount += 1;
-    if (frameCount % 10 === 0 || state.view !== lastView) {
+    if ((hero && frameCount % 12 === 0) || state.view !== lastView ||
+        state.camera !== lastView) {
       renderer.shadowMap.needsUpdate = true;
       lastView = state.view;
     }
@@ -937,6 +1088,9 @@ export function createScene3D(container, hud) {
       calls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       pixelRatio: renderer.getPixelRatio(),
+      quality: qualityMode,
+      shadows: renderer.shadowMap.enabled,
+      camera: state.camera || view,
     };
     updateHud(state, t);
   }
@@ -958,7 +1112,7 @@ export function createScene3D(container, hud) {
       for (const el of Object.values(hud)) {
         if (el && el.style) el.style.display = 'none';
       }
-      hudKey = '';
+      hudKey = ''; hudControlsKey = '';
       return;
     }
     const { m } = state;
@@ -968,9 +1122,9 @@ export function createScene3D(container, hud) {
       m.thrown.red, m.thrown.blue, m.charges?.red, m.charges?.blue,
       m.endScores?.length, branches?.leave, branches?.sweep,
       state.phaseLabel, state.hint, state.shout, state.status,
-      state.banner, state.view, state.stones?.length,
-      state.controls?.kind, Math.round(state.controls?.power ?? -1),
-      state.controls?.spin, state.controls?.sweeping].join('|');
+      state.banner, state.view, state.stones?.length].join('|');
+    // Controls bar has its own key: power changes every frame while
+    // charging and must not rebuild the whole scoreboard with it.
     if (keyStr !== hudKey) {
       hudKey = keyStr;
       const cell = (team, e) => {
@@ -1024,6 +1178,13 @@ export function createScene3D(container, hud) {
         hud.ghostTag.textContent = state.ghostTag || '';
         hud.ghostTag.style.display = state.ghostTag ? '' : 'none';
       }
+    }
+    const controlsKey = state.controls
+      ? [state.controls.kind, Math.round(state.controls.power ?? -1),
+         state.controls.spin, state.controls.sweeping,
+         m.thrown.red, m.thrown.blue, m.charges.red].join('|') : '';
+    if (controlsKey !== hudControlsKey) {
+      hudControlsKey = controlsKey;
       if (hud.controls) {
         const c = state.controls;
         hud.controls.style.display = c ? 'flex' : 'none';
@@ -1078,11 +1239,29 @@ export function createScene3D(container, hud) {
   // Dynamic resolution: main.js lowers the scale when frames run
   // long and raises it back when there is headroom, holding the
   // 60 fps target on weaker GPUs without touching the simulation.
+  function applyQuality() {
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, prCap()) * qualityScale);
+    renderer.shadowMap.enabled = qualityMode === 'high';
+    renderer.shadowMap.needsUpdate = true;
+    const low = qualityMode === 'low';
+    for (const mesh of arenaRefs.crowdDetail) mesh.visible = !low;
+    for (const mesh of arenaRefs.crowdCore) {
+      mesh.count = low ? Math.floor(arenaRefs.crowdCount * 0.55)
+        : arenaRefs.crowdCount;
+    }
+    scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+    resize();
+  }
   function setQuality(scale) {
     qualityScale = Math.max(0.45, Math.min(1, scale));
-    renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio || 1, 1.5) * qualityScale);
-    resize();
+    pendingQuality = applyQuality; // applied inside next render()
+  }
+  function setQualityMode(mode) {
+    qualityMode = mode === 'low' ? 'low' : 'high';
+    if (qualityMode === 'low') qualityScale = Math.min(qualityScale, 0.85);
+    pendingQuality = applyQuality;
+    return qualityMode;
   }
   // Aim by raycasting the mouse through the live 3D camera onto the
   // ice plane, then inverting toWorld — the aim ring sits exactly
@@ -1102,5 +1281,5 @@ export function createScene3D(container, hud) {
       y: HOUSE.y + hit.x / SCALE,
     };
   }
-  return { render, resize, renderer, camera, scene, setQuality, screenToWorld };
+  return { render, resize, renderer, camera, scene, setQuality, setQualityMode, screenToWorld };
 }

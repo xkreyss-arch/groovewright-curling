@@ -15,7 +15,7 @@
      text — nothing can spill outside its panel. */
   .overlay { position: absolute; inset: 0; z-index: 20; display: none;
     align-items: center; justify-content: center; pointer-events: none; }
-  .panel { background: rgba(10, 28, 52, 0.93); border-top: 4px solid #e8a812;
+  .panel { pointer-events: auto; background: rgba(10, 28, 52, 0.93); border-top: 4px solid #e8a812;
     border-radius: 14px; box-shadow: 0 18px 60px rgba(10,28,52,.45);
     color: #fff; padding: 26px 34px 22px; max-width: 92vw; max-height: 92vh;
     overflow: hidden; box-sizing: border-box; }
@@ -140,6 +140,53 @@
     .dec span { font-size: 15px; } .dec em { font-size: 12.5px; }
     #hud-hint { display: none; }
   }
+
+  /* Clickable control bar (frontend-design: broadcast navy/gold/red,
+     one memorable gold THROW, everything else quiet). Large touch
+     targets, real <button>s, keyboard still works. Hidden in frozen
+     ?shot= dossier frames, where the broadcast control HUD shows. */
+  #buttons { position:absolute; left:50%; bottom:10px; transform:translateX(-50%);
+    z-index:30; display:none; align-items:stretch; gap:7px; padding:8px;
+    border-radius:14px; background:rgba(10,28,52,.94); border-top:3px solid #ffd34d;
+    box-shadow:0 10px 34px rgba(10,28,52,.45); max-width:98vw; box-sizing:border-box; }
+  body.shot #buttons, body.shot #fps { display:none !important; }
+  /* Live play: HUD boxes clear the button bar; dossier shots keep
+     their tuned positions (body.shot). */
+  body:not(.shot) #hud-inventory { bottom: 112px; }
+  body:not(.shot) #hud-hint { bottom: 152px; }
+  body:not(.shot) #hud-decision { bottom: 112px; }
+  #buttons button { font:inherit; cursor:pointer; border:2px solid rgba(255,255,255,.25);
+    background:rgba(255,255,255,.10); color:#fff; border-radius:10px;
+    min-height:52px; padding:6px 12px; font-size:14px; font-weight:900;
+    letter-spacing:.04em; line-height:1.15; }
+  #buttons button small { display:block; font-size:9.5px; font-weight:800;
+    letter-spacing:.14em; color:#8fa9c4; }
+  #buttons button:hover { background:rgba(255,255,255,.20); }
+  #buttons button:focus-visible { outline:3px solid #ffd34d; outline-offset:2px; }
+  #buttons button.sel { background:#b01e24; border-color:#ffd34d; }
+  #buttons button:disabled { opacity:.38; cursor:default; }
+  #btn-throw { background:#e8a812; color:#241500; border-color:#fff; font-size:19px;
+    padding:6px 22px; }
+  #btn-throw small { color:#6b4a00; }
+  #btn-sweep { background:#b01e24; border-color:#ffd34d; font-size:16px; padding:6px 18px; }
+  #btn-sweep.held { background:#ff3b30; transform:scale(.97); }
+  .btn-group { display:flex; flex-direction:column; gap:3px; justify-content:center; }
+  .btn-group label { font-size:9.5px; font-weight:900; letter-spacing:.14em;
+    color:#8fa9c4; text-align:center; }
+  .btn-row { display:flex; gap:5px; }
+  .btn-row button { min-height:38px; padding:4px 10px; }
+  #power-range { width:110px; accent-color:#ffd34d; height:26px; cursor:pointer; }
+  #fps { position:absolute; right:18px; top:16px; z-index:30; display:none;
+    padding:8px 14px; border-radius:10px; background:rgba(10,28,52,.90);
+    color:#ffd34d; font-size:16px; font-weight:900; font-variant-numeric:tabular-nums; }
+  .card, .puzzle-card { cursor:pointer; }
+  .card:hover, .puzzle-card:hover { border-color:#ffd34d; }
+  .panel .start-row { display:flex; gap:10px; margin-top:16px; }
+  .panel .start-row button { font:inherit; cursor:pointer; flex:1; min-height:52px;
+    border-radius:10px; border:2px solid #fff; font-size:17px; font-weight:900;
+    letter-spacing:.05em; }
+  #menu-start { background:#e8a812; color:#241500; }
+  #menu-puzzles { background:rgba(255,255,255,.12); color:#fff; border-color:rgba(255,255,255,.4); }
 </style>
 </head>
 <body>
@@ -156,6 +203,27 @@
   <div class="hud hud-tag" id="hud-ghost-tag" style="display:none"></div>
   <div class="hud" id="hud-inventory" style="display:none"></div>
   <div class="hud" id="hud-controls" style="display:none"></div>
+
+  <div id="fps">FPS --</div>
+  <nav id="buttons" aria-label="Shot controls">
+    <div class="btn-group"><label>SHOT</label>
+      <button id="btn-shot" type="button">DRAW<small>tap: change</small></button></div>
+    <div class="btn-group"><label id="power-label">POWER 62%</label>
+      <div class="btn-row"><button id="btn-power-down" type="button" aria-label="Less power">−</button>
+      <input id="power-range" type="range" min="5" max="100" value="62" aria-label="Power">
+      <button id="btn-power-up" type="button" aria-label="More power">+</button></div></div>
+    <div class="btn-group"><label>CURL</label>
+      <div class="btn-row"><button id="btn-curl-left" type="button">◀ LEFT</button>
+      <button id="btn-curl-right" type="button">RIGHT ▶</button></div></div>
+    <button id="btn-throw" type="button">THROW<small>deliver the stone</small></button>
+    <button id="btn-sweep" type="button">SWEEP<small>hold</small></button>
+    <div class="btn-group"><label>VIEW</label>
+      <div class="btn-row"><button id="btn-camera" type="button">CAMERA</button>
+      <button id="btn-quality" type="button">HIGH</button></div></div>
+    <div class="btn-group"><label>GAME</label>
+      <div class="btn-row"><button id="btn-menu" type="button">MENU</button>
+      <button id="btn-restart" type="button">RESTART</button></div></div>
+  </nav>
 </div>
 <script type="module" src="./src/main.js"></script>
 </body>

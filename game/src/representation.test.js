@@ -47,8 +47,12 @@ test('V toggles 3D camera / same scene from above, nothing else', () => {
     'two-state camera toggle');
   assert.ok(main.includes("view: live.view === 'top' ? 'top' : undefined"),
     'top passes the 3D top camera to the same renderer');
-  assert.ok(scene.includes("if (view === 'top')"),
-    'scene3d owns the from-above camera');
+  assert.ok(scene.includes("camMode === 'top'"),
+    'scene3d owns the from-above camera in the live rig');
+  assert.ok(main.includes("live.phase === 'delivery' ? 'delivery'"),
+    'camera follows the delivery slide');
+  assert.ok(main.includes(": 'house'"),
+    'camera ends on the house result view');
   assert.ok(!main.includes("'broadcast'"), 'no broadcast view state');
 });
 
