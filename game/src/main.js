@@ -46,6 +46,7 @@ const hud = {
   grooveTag: document.getElementById('hud-groove-tag'),
   ghostTag: document.getElementById('hud-ghost-tag'),
   inventory: document.getElementById('hud-inventory'),
+  controls: document.getElementById('hud-controls'),
 };
 let scene3d = null;
 function show3D(on) {
@@ -56,7 +57,7 @@ function show3D(on) {
     hud.decision.style.display = 'none'; hud.shout.style.display = 'none';
     hud.map.style.display = 'none'; hud.banner.style.display = 'none';
     hud.grooveTag.style.display = 'none'; hud.ghostTag.style.display = 'none';
-    hud.inventory.style.display = 'none';
+    hud.inventory.style.display = 'none'; hud.controls.style.display = 'none';
   }
   if (on && !scene3d) scene3d = createScene3D(glBox, hud);
   if (on) scene3d.resize();
@@ -175,6 +176,7 @@ function drawShot3D(kind, snap, t) {
       ghostTag: 'NO GROOVE: MISSES',
       ghostTagOffset: kind === 'cover' ? [-190, -96] : [-350, -96],
       minimap: kind === 'cover',
+      controls: kind === 'cover' && snap.lastCall ? { ...snap.lastCall, sweeping: true } : null,
       hint: '',
     }, t);
     return;
@@ -194,6 +196,7 @@ function drawShot3D(kind, snap, t) {
       phaseLabel: `END ${m.end} OF ${m.endsTotal}`,
       status: `EMBER ${m.score.red}–${m.score.blue} FJORD · HAMMER EMBER · STONE ${m.thrown.red + m.thrown.blue} OF 16`,
       minimap: true,
+      controls: snap.lastCall ? { ...snap.lastCall, sweeping: true } : null,
       hint: '',
     }, t);
     return;
@@ -430,7 +433,7 @@ function maybeCpu() {
   }
 }
 
-function release(team, tx, ty, power, spin) {
+function release(team, tx, ty, power, spin, kind = 'draw') {
   const { m, stones } = live.state;
   const stone = newStone(team, HACK.x, HACK.y);
   const v = releaseVelocity(HACK, tx, ty, power, spin);
@@ -442,7 +445,7 @@ function release(team, tx, ty, power, spin) {
   m.thrown[team] += 1;
   live.state.throwId += 1;
   live.hero = stone;
-  live.heroCall = { team, tx, ty, power, spin, sweep: false };
+  live.heroCall = { team, tx, ty, power, spin, sweep: false, kind };
   live.trail = [{ x: stone.x, y: stone.y }];
   live.struck = null;
   live.chargedThisThrow = false;
@@ -460,7 +463,7 @@ function cpuThrow() {
   live.cpuCarve = call.kind === 'draw' && canCarve(m, 'blue') && live.rng() < 0.7;
   release('blue', call.tx, call.ty,
     live.cpuSweep ? clamp((0.72 * (90 + 2.8 * call.power) - 90) / 2.8, 5, 100) : call.power,
-    live.rng() < 0.5 ? 1 : -1);
+    live.rng() < 0.5 ? 1 : -1, call.kind);
 }
 
 function endOfEnd() {
@@ -670,6 +673,12 @@ function drawLive(t) {
       ghost: scene.ghost,
       struck: scene.struck,
       aim: (live.phase === 'aim' || live.phase === 'charging') ? live.aim : null,
+      controls: {
+        kind: live.heroCall?.kind || (live.phase === 'aim' || live.phase === 'charging' ? 'aiming' : 'draw'),
+        power: live.heroCall?.power ?? live.power,
+        spin: live.heroCall?.spin ?? live.spin,
+        sweeping: live.sweeping, carve: live.carveArmed,
+      },
       hint,
     }, t);
     return;

@@ -123,7 +123,23 @@ function dashedRibbon(points, width, color, y) {
 
 // Deterministic ice spray: white chips kicked up behind a sliding
 // stone and under the brush pads. Seeded, so two renders match.
-function sprayAt(x, y, count, spread, seed, size = 0.06) {
+let shardTex = null;
+function sprayAt(x, y, count, spread, seed, size = 0.016) {
+  // Irregular shard sprite (own art): a jagged ice splinter, never a
+  // square point — big white squares read as a rendering glitch.
+  if (!shardTex) {
+    shardTex = canvasTexture(64, 64, (ctx) => {
+      ctx.clearRect(0, 0, 64, 64);
+      ctx.fillStyle = 'rgba(255,255,255,0.95)';
+      ctx.beginPath();
+      ctx.moveTo(32, 4); ctx.lineTo(42, 26); ctx.lineTo(60, 34);
+      ctx.lineTo(40, 40); ctx.lineTo(36, 60); ctx.lineTo(26, 42);
+      ctx.lineTo(6, 38); ctx.lineTo(24, 28); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(190,220,245,0.8)';
+      ctx.beginPath(); ctx.moveTo(32, 14); ctx.lineTo(38, 30);
+      ctx.lineTo(30, 44); ctx.lineTo(24, 28); ctx.closePath(); ctx.fill();
+    });
+  }
   const pos = [];
   let s = seed >>> 0 || 1;
   const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -134,8 +150,8 @@ function sprayAt(x, y, count, spread, seed, size = 0.06) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   return new THREE.Points(g, new THREE.PointsMaterial({
-    color: 0xffffff, size, transparent: true, opacity: 0.95,
-    depthWrite: false,
+    color: 0xffffff, size, map: shardTex, alphaTest: 0.08,
+    transparent: true, opacity: 0.9, depthWrite: false,
   }));
 }
 
@@ -340,28 +356,54 @@ function buildArena(scene) {
     heads.setColorAt(i, col.setHex(skins[i % skins.length]));
   });
   scene.add(bodies, shoulders, heads);
-  // Raised arms on a third of the crowd — cheering, waving, clapping
-  // overhead. Instanced, deterministic, coloured like the bodies.
-  const armGeo = new THREE.CylinderGeometry(0.035, 0.045, 0.42, 7);
-  armGeo.translate(0, 0.21, 0);
+  // Natural crowd arms, two segments with an elbow bend — raised in
+  // a V, clapping overhead, one hand up holding a flag, or resting
+  // down along the body. Never a straight horizontal T-pose.
+  const armGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.24, 7);
+  armGeo.translate(0, 0.12, 0);
+  const foreGeo = new THREE.CylinderGeometry(0.026, 0.034, 0.22, 7);
+  foreGeo.translate(0, 0.11, 0);
+  const handGeo = new THREE.SphereGeometry(0.038, 8, 7);
   const arms = new THREE.InstancedMesh(armGeo, crowdMat(), crowdAt.length * 2);
+  const fores = new THREE.InstancedMesh(foreGeo, crowdMat(), crowdAt.length * 2);
+  const hands = new THREE.InstancedMesh(handGeo, crowdMat(), crowdAt.length * 2);
   const eul = new THREE.Euler();
   crowdAt.forEach((p, i) => {
     const body = palette[(i * 7) % palette.length];
+    const kind = p.arm > 0.86 ? 'flag' : p.arm > 0.62 ? 'raised'
+      : p.arm > 0.40 ? 'clap' : 'rest';
     for (let k = 0; k < 2; k++) {
-      const up = p.arm > 0.62;
-      const tilt = up ? (k ? -0.55 : 0.55) + (p.arm - 0.62) * 0.8
-                      : (k ? -1.85 : 1.85);
-      eul.set(0, 0, tilt);
-      m4.compose(new THREE.Vector3(p.x + (k ? 0.16 : -0.16) * p.s,
-        p.y + 0.36 * p.s, p.z),
+      const side = k ? 1 : -1; // -1 left, +1 right
+      // tilt: rotation about Z; 0 = straight up, PI = straight down.
+      let upper, fore;
+      if (kind === 'raised') { upper = side * 0.42; fore = side * 0.18; }
+      else if (kind === 'clap') { upper = side * 0.55; fore = -side * 0.38; }
+      else if (kind === 'flag' && k === 1) { upper = 0.30; fore = 0.05; }
+      else if (kind === 'flag') { upper = side * 2.72; fore = side * 2.45; }
+      else { upper = side * 2.80; fore = side * 2.55; }
+      const shX = p.x + side * 0.16 * p.s, shY = p.y + 0.36 * p.s;
+      eul.set(0, 0, upper);
+      m4.compose(new THREE.Vector3(shX, shY, p.z),
         q.setFromEuler(eul), new THREE.Vector3(p.s, p.s, p.s));
       arms.setMatrixAt(i * 2 + k, m4);
       arms.setColorAt(i * 2 + k, col.setHex(body).multiplyScalar(0.92));
+      const elX = shX - Math.sin(upper) * 0.24 * p.s;
+      const elY = shY + Math.cos(upper) * 0.24 * p.s;
+      eul.set(0, 0, fore);
+      m4.compose(new THREE.Vector3(elX, elY, p.z),
+        q.setFromEuler(eul), new THREE.Vector3(p.s, p.s, p.s));
+      fores.setMatrixAt(i * 2 + k, m4);
+      fores.setColorAt(i * 2 + k, col.setHex(body).multiplyScalar(0.98));
+      const haX = elX - Math.sin(fore) * 0.22 * p.s;
+      const haY = elY + Math.cos(fore) * 0.22 * p.s;
+      m4.compose(new THREE.Vector3(haX, haY, p.z), q.identity(),
+        new THREE.Vector3(p.s, p.s, p.s));
+      hands.setMatrixAt(i * 2 + k, m4);
+      hands.setColorAt(i * 2 + k, col.setHex(skins[i % skins.length]));
     }
   });
   q.identity();
-  scene.add(arms);
+  scene.add(arms, fores, hands);
   // Hand flags in the stands: team colours + gold, on thin poles.
   const flagCols = [0xd92b2b, 0x2456d6, 0xffd34d, 0xffffff];
   let fi = 0;
@@ -449,9 +491,15 @@ export function createScene3D(container, hud) {
   key.shadow.camera.far = 32;
   key.shadow.bias = -0.0004;
   scene.add(key);
-  const fill = new THREE.DirectionalLight(0xdcecfb, 0.9);
+  const fill = new THREE.DirectionalLight(0xdcecfb, 1.35);
   fill.position.set(6, 5, 6);
   scene.add(fill);
+  // Soft face fill from the broadcast camera side: skin reads bright,
+  // no black shadow band across the eyes.
+  const faceFill = new THREE.DirectionalLight(0xfff6e8, 0.85);
+  faceFill.position.set(-5, 3.2, -6);
+  scene.add(faceFill);
+  scene.add(new THREE.AmbientLight(0xeaf2fb, 0.38));
 
   buildArena(scene);
 
@@ -584,21 +632,24 @@ export function createScene3D(container, hud) {
     const { hero, struck } = state;
     if (hero && Math.hypot(hero.vx || 0, hero.vy || 0) > 20) {
       // Ice spray off the stone and off both broom pads flanking it.
-      fxGroup.add(sprayAt(hero.x - 26, hero.y, 130, 76, 12345));
-      fxGroup.add(sprayAt(hero.x + 55, hero.y - 48, 80, 52, 6789));
-      fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 80, 52, 24680));
+      fxGroup.add(sprayAt(hero.x - 26, hero.y, 46, 58, 12345));
+      fxGroup.add(sprayAt(hero.x + 55, hero.y - 48, 30, 40, 6789));
+      fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 30, 40, 24680));
     }
     if (struck && struck.trail && struck.trail.length > 1) {
       const pts = struck.trail;
-      const wake = ribbon(pts, 1.10, 0xa9c8ee, 0.95, 0.015);
-      const edge = ribbon(pts, 0.80, 0x14335e, 0.98, 0.017);
-      const core = ribbon(pts, 0.58, 0x2f6df0, 0.98, 0.019);
+      // Long motion streak: pale wake, thin bright core — the eye
+      // follows it from the impact inside the house to the blue stone
+      // already clear of the rings. Never a solid painted road.
+      const wake = ribbon(pts, 0.60, 0xd6e9fa, 0.70, 0.015);
+      const edge = ribbon(pts, 0.38, 0x14335e, 0.82, 0.017);
+      const core = ribbon(pts, 0.22, 0x2f6df0, 0.96, 0.019);
       if (wake) fxGroup.add(wake);
       if (edge) fxGroup.add(edge);
       if (core) fxGroup.add(core);
       // Ice chips bursting off the contact point and the struck stone.
-      fxGroup.add(sprayAt(pts[0].x, pts[0].y, 420, 170, 13579, 0.11));
-      fxGroup.add(sprayAt(struck.x, struck.y, 280, 120, 24681, 0.10));
+      fxGroup.add(sprayAt(pts[0].x, pts[0].y, 110, 92, 13579, 0.034));
+      fxGroup.add(sprayAt(struck.x, struck.y, 65, 66, 24681, 0.030));
     }
     scene.add(fxGroup);
   }
@@ -656,6 +707,7 @@ export function createScene3D(container, hud) {
         const z = side < 0 ? -2.90 : -0.85;
         p.mesh.position.set(x, 0, z);
         p.mesh.rotation.y = side * -0.30;
+        p.setExpression('strain');
         p.stand(t + i * 1.7, i ? 'lean' : 'watch', broom);
         return;
       }
@@ -666,6 +718,7 @@ export function createScene3D(container, hud) {
         const z = 0.45 + (side > 0 ? 0.55 : 0);
         p.mesh.position.set(x, 0, z);
         p.mesh.rotation.y = Math.PI + side * 0.30;
+        p.setExpression('laugh');
         p.stand(t + i * 1.7, 'celebrate', broom);
         return;
       }
@@ -677,6 +730,7 @@ export function createScene3D(container, hud) {
       const padZ = heroPos.z + 0.66;
       p.mesh.position.set(padX - Math.sin(ry) * 0.86, 0, padZ - Math.cos(ry) * 0.86);
       p.mesh.rotation.y = ry;
+      p.setExpression('strain');
       p.pose(t, broom, i * 1.0, state.sweeping === false ? 0.35 : 1);
     });
     // Skip behind the house, pointing down the sheet, shouting —
@@ -686,15 +740,18 @@ export function createScene3D(container, hud) {
     if (matchOver) {
       active.skip.mesh.position.set(0.15, 0, 1.55);
       active.skip.mesh.rotation.y = Math.PI - 0.15;
+      active.skip.setExpression('laugh');
       active.skip.stand(t + 0.8, 'celebrate', active.skipBroom);
     } else if (view === 'takeout') {
       // Clear of the struck stone's exit sightline: near-side corner.
       active.skip.mesh.position.set(2.45, 0, 1.95);
       active.skip.mesh.rotation.y = Math.PI - 0.45;
+      active.skip.setExpression('shout');
       active.skip.stand(t, 'skip', active.skipBroom);
     } else {
       active.skip.mesh.position.set(1.80, 0, 1.00);
       active.skip.mesh.rotation.y = Math.PI - 0.25;
+      active.skip.setExpression('shout');
       active.skip.stand(t, 'skip', active.skipBroom);
     }
     // Opponents at the far boards, watching the stone come in.
@@ -707,6 +764,7 @@ export function createScene3D(container, hud) {
       const z = -1.5 + i * 1.55;
       p.mesh.position.set(3.15, 0, z);
       p.mesh.rotation.y = -Math.PI / 2 + (i ? -0.25 : 0.2);
+      p.setExpression(matchOver ? 'down' : 'strain');
       p.stand(t + i * 2.3, i ? 'lean' : 'watch', broom);
     });
 
@@ -796,8 +854,11 @@ export function createScene3D(container, hud) {
     if (!el) return;
     const v = world.clone().project(camera);
     const w = container.clientWidth, h = container.clientHeight;
-    el.style.left = `${(v.x * 0.5 + 0.5) * w + dx}px`;
-    el.style.top = `${(-v.y * 0.5 + 0.5) * h + dy}px`;
+    const hw = (el.offsetWidth || 120) / 2, hh = (el.offsetHeight || 32) / 2;
+    const x = Math.max(hw + 8, Math.min(w - hw - 8, (v.x * 0.5 + 0.5) * w + dx));
+    const y = Math.max(hh + 8, Math.min(h - hh - 8, (-v.y * 0.5 + 0.5) * h + dy));
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
   }
 
   function updateHud(state, t) {
@@ -808,7 +869,9 @@ export function createScene3D(container, hud) {
       m.thrown.red, m.thrown.blue, m.charges?.red, m.charges?.blue,
       m.endScores?.length, branches?.leave, branches?.sweep,
       state.phaseLabel, state.hint, state.shout, state.status,
-      state.banner, state.view, state.stones?.length].join('|');
+      state.banner, state.view, state.stones?.length,
+      state.controls?.kind, Math.round(state.controls?.power ?? -1),
+      state.controls?.spin, state.controls?.sweeping].join('|');
     if (keyStr !== hudKey) {
       hudKey = keyStr;
       const cell = (team, e) => {
@@ -864,6 +927,30 @@ export function createScene3D(container, hud) {
       if (hud.ghostTag) {
         hud.ghostTag.textContent = state.ghostTag || '';
         hud.ghostTag.style.display = state.ghostTag ? '' : 'none';
+      }
+      if (hud.controls) {
+        const c = state.controls;
+        hud.controls.style.display = c ? 'flex' : 'none';
+        if (c) {
+          // Every value is live sim state: the called shot (kind,
+          // power, handle spin), whether the brooms are down, the
+          // carve charges that limit sweeping, stones left per team.
+          const power = Math.max(0, Math.min(100, c.power ?? 0));
+          const curl = c.spin > 0 ? 'CURL \u25B6' : c.spin < 0 ? '\u25C0 CURL' : 'HANDLE STRAIGHT';
+          const icons = (team) => Array.from({ length: 8 }, (_, i) =>
+            `<i class="${team}${i < 8 - m.thrown[team] ? '' : ' spent'}"></i>`).join('');
+          hud.controls.innerHTML =
+            `<div class="ctl"><label>SHOT</label><b>${String(c.kind || 'draw').toUpperCase()}</b></div>` +
+            `<div class="ctl"><label>POWER ${Math.round(power)}%</label>` +
+            `<span class="bar"><i style="width:${power}%"></i></span></div>` +
+            `<div class="ctl"><label>HANDLE</label><b>${curl}</b></div>` +
+            `<div class="ctl"><label>SWEEP ${c.sweeping ? 'ON' : 'OFF'} \u00B7 CARVE STAMINA ${m.charges.red}/3</label>` +
+            `<span class="bar sweep"><i style="width:${m.charges.red / 3 * 100}%"></i></span></div>` +
+            `<div class="ctl"><label>STONES LEFT EMBER ${8 - m.thrown.red}</label>` +
+            `<span class="stones-icons">${icons('red')}</span></div>` +
+            `<div class="ctl"><label>FJORD ${8 - m.thrown.blue}</label>` +
+            `<span class="stones-icons">${icons('blue')}</span></div>`;
+        }
       }
     }
     if (state.shout) placeTag(hud.shout, new THREE.Vector3(1.80, 1.66, 1.00), 0, -18);

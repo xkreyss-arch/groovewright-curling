@@ -62,7 +62,7 @@ function steerNear(grooves, stone, dt, skipSrc = -1) {
 export function snapshot(state, meta = {}) {
   return { ...clone({
     m: state.m, stones: state.stones, grooves: state.grooves,
-    throwId: state.throwId, lastTrail: state.lastTrail,
+    throwId: state.throwId, lastTrail: state.lastTrail, lastCall: state.lastCall ?? null,
     ghostTrail: state.ghostTrail, struck: state.struck,
   }), hero: state.hero ? clone(state.hero) : null, ...meta };
 }
@@ -88,6 +88,8 @@ export function throwStone(state, call, opts = {}) {
   state.throwId += 1;
   const id = state.throwId;
 
+  state.lastCall = { team: call.team, kind: call.kind || (call.carve ? 'carve draw' : 'draw'),
+    power: call.power, spin: call.spin || 0, sweep: !!call.sweep, carve: !!call.carve };
   const carving = !!(call.carve && canCarve(m, call.team));
   if (carving) spendCharge(m, call.team);
 
@@ -130,8 +132,8 @@ export function throwStone(state, call, opts = {}) {
     // to the impact point inside the house, shooter behind the hit.
     // The frame reads as a takeout with no banner at all.
     if (opts.freezeOnStrike && struckStone && struckTrail.length >= 20
-        && dist(struckStone, HOUSE) > HOUSE.r12 + 4
-        && speed(struckStone) > 15) {
+        && dist(struckStone, HOUSE) > HOUSE.r12 + 18
+        && speed(struckStone) > 9) {
       frozen = true;
       break;
     }
@@ -378,7 +380,7 @@ export function playMatch(seed, plan = {}) {
           const liveShot = shotStone(branch.stones);
           if (!liveShot || liveShot.team !== 'blue') continue;
           const r = throwStone(branch, {
-            team: 'red', tx: liveShot.x, ty: liveShot.y + aimDy,
+            team: 'red', kind: 'takeout', tx: liveShot.x, ty: liveShot.y + aimDy,
             power: clamp(powerForDistance(dist(HACK, liveShot)) + 30, 5, 100),
             spin: 0, sweep: true, carve: false,
           }, { freezeOnStrike: true, record: false });
@@ -404,7 +406,7 @@ export function playMatch(seed, plan = {}) {
         const tx = target && target.team === 'blue' ? target.x : HOUSE.x;
         const ty = target && target.team === 'blue' ? target.y : HOUSE.y;
         call = {
-          team, tx, ty,
+          team, kind: 'draw', tx, ty,
           power: powerForDistance(dist(HACK, { x: tx, y: ty })) - (plan.lastStoneTrim ?? 18),
           spin: 0, sweep: false, carve: false,
         };

@@ -242,21 +242,20 @@ function buildBodyGeometry() {
     // Hair lives on the back and crown only. The whole face front —
     // brow, eyes, cheeks, mouth — is skin at every ring, so no dark
     // band can cross the eyes (the old blindfold read).
-    if (ring >= 2 && f < -0.35) return C.hair;
-    if (ring >= 4 && f < 0.30) return C.hair;
-    if (ring >= 5 && f < 0.75) return C.hair;
-    if (ring >= 6) return C.hair;
+    if (ring >= 2 && f < -0.60) return C.hair;
+    if (ring >= 5 && f < -0.05) return C.hair;
+    if (ring >= 6 && f < 0.60) return C.hair;
     return C.skin;
   };
   const nose = (theta) => 1 + 0.06 * Math.max(0, frontness(theta)) ** 8;
   L.addLoft([
     { p: [0, 1.325, 0.375], rx: 0.052, rz: 0.055, bone: 'neck', color: skinColor },
     { p: [0, 1.385, 0.43], rx: 0.058, rz: 0.062, bone: 'neck', color: skinColor },
-    { p: [0, 1.425, 0.475], rx: 0.072, rz: 0.082, bone: 'head', color: headColor(2), squash: nose },
-    { p: J.head, rx: 0.082, rz: 0.094, bone: 'head', color: headColor(3), squash: nose },
-    { p: [0, 1.505, 0.50], rx: 0.078, rz: 0.090, bone: 'head', color: headColor(4) },
-    { p: [0, 1.545, 0.495], rx: 0.058, rz: 0.068, bone: 'head', color: headColor(5) },
-    { p: [0, 1.575, 0.488], rx: 0.026, rz: 0.032, bone: 'head', color: headColor(6) },
+    { p: [0, 1.425, 0.475], rx: 0.081, rz: 0.092, bone: 'head', color: headColor(2), squash: nose },
+    { p: J.head, rx: 0.092, rz: 0.105, bone: 'head', color: headColor(3), squash: nose },
+    { p: [0, 1.512, 0.50], rx: 0.087, rz: 0.101, bone: 'head', color: headColor(4) },
+    { p: [0, 1.555, 0.495], rx: 0.065, rz: 0.076, bone: 'head', color: headColor(5) },
+    { p: [0, 1.588, 0.488], rx: 0.029, rz: 0.036, bone: 'head', color: headColor(6) },
   ], { radial: 32, samplesPerSpan: 7 });
 
   // Arms: start buried inside chest, sleeve -> elbow -> glove fist on shaft.
@@ -322,7 +321,7 @@ export function buildSweeper(team = 'red', variant = 0) {
   const kit = TEAM_KIT[team] || TEAM_KIT.red;
   C.jacket.setHex(kit.jacket); C.jacketDark.setHex(kit.jacketDark);
   C.skin.setHex(SKINS[variant % SKINS.length]);
-  C.skinShadow.setHex(SKINS[variant % SKINS.length]).multiplyScalar(0.88);
+  C.skinShadow.setHex(SKINS[variant % SKINS.length]).multiplyScalar(0.94);
   C.hair.setHex(HAIRS[variant % HAIRS.length]);
   const { bones, skeleton, root } = buildSkeleton();
   const geometry = buildBodyGeometry();
@@ -343,46 +342,83 @@ export function buildSweeper(team = 'red', variant = 0) {
   // arena shadow — they are the expression, not lit geometry.
   const faceDark = new THREE.MeshBasicMaterial({ color: 0x140d08 });
   const faceWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const mouthMat = new THREE.MeshBasicMaterial({ color: 0x8f1d1d });
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0xa83232 });
+  const brows = [];
   for (const sx of [-1, 1]) {
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 10), faceWhite);
-    white.scale.set(1, 1.25, 0.55);
-    white.position.set(sx * 0.034, 0.016, 0.082);
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.026, 14, 12), faceWhite);
+    white.scale.set(1, 1.22, 0.52);
+    white.position.set(sx * 0.038, 0.018, 0.090);
     bones.head.add(white);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), faceDark);
-    pupil.scale.set(1, 1.3, 0.6);
-    pupil.position.set(sx * 0.034, 0.014, 0.093);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 12, 10), faceDark);
+    pupil.scale.set(1, 1.28, 0.6);
+    pupil.position.set(sx * 0.038, 0.016, 0.102);
     bones.head.add(pupil);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.006, 0.008), faceDark);
-    brow.position.set(sx * 0.034, 0.052, 0.080);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.008, 0.009), faceDark);
+    brow.position.set(sx * 0.038, 0.060, 0.088);
     brow.rotation.z = sx * -0.18;
     bones.head.add(brow);
+    brows.push(brow);
   }
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.021, 14, 10), mouthMat);
+  // Nose: small skin-toned bump proud of the loft, lit like skin.
+  const noseMesh = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 10),
+    new THREE.MeshStandardMaterial({ color: SKINS[variant % SKINS.length], roughness: 0.7 }));
+  noseMesh.scale.set(0.85, 1.25, 0.9);
+  noseMesh.position.set(0, -0.012, 0.104);
+  bones.head.add(noseMesh);
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.023, 14, 10), mouthMat);
   mouth.scale.set(1.25, 0.95, 0.5);
-  mouth.position.set(0, -0.050, 0.084);
+  mouth.position.set(0, -0.056, 0.092);
   bones.head.add(mouth);
-  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.008, 0.006), faceWhite);
-  teeth.position.set(0, -0.041, 0.092);
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.009, 0.006), faceWhite);
+  teeth.position.set(0, -0.046, 0.101);
   bones.head.add(teeth);
+  // Expressions from the moment, set per role by the scene:
+  // strain (sweeping), shout (skip), laugh (winners), down (losers).
+  function setExpression(kind) {
+    if (kind === 'strain') {
+      mouth.scale.set(1.28, 0.34, 0.5); mouth.position.y = -0.058;
+      teeth.visible = true; teeth.scale.set(1.05, 1.0, 1); teeth.position.y = -0.056;
+      brows[0].rotation.z = 0.42; brows[1].rotation.z = -0.42;
+    } else if (kind === 'laugh') {
+      mouth.scale.set(1.30, 0.52, 0.5); mouth.position.y = -0.056;
+      teeth.visible = true; teeth.scale.set(1.15, 1.2, 1); teeth.position.y = -0.046;
+      brows[0].rotation.z = -0.10; brows[1].rotation.z = 0.10;
+    } else if (kind === 'down') {
+      mouth.scale.set(0.95, 0.34, 0.5); mouth.position.y = -0.064;
+      teeth.visible = false;
+      brows[0].rotation.z = -0.45; brows[1].rotation.z = 0.45;
+    } else { // shout
+      mouth.scale.set(1.15, 1.25, 0.5); mouth.position.y = -0.058;
+      teeth.visible = true; teeth.scale.set(1, 1, 1); teeth.position.y = -0.044;
+      brows[0].rotation.z = 0.30; brows[1].rotation.z = -0.30;
+    }
+  }
+  setExpression('shout');
 
   // Hair styles differ per player: bun, team cap, or plain crown.
   const hairMat = new THREE.MeshStandardMaterial({
     color: HAIRS[variant % HAIRS.length], roughness: 0.85 });
-  if (variant % 3 === 1) {
+  if (variant % 4 === 1) {
     const bun = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), hairMat);
     bun.position.set(0, 0.105, -0.055);
     bones.head.add(bun);
-  } else if (variant % 3 === 2) {
+  } else if (variant % 4 === 2) {
     const capMat = new THREE.MeshStandardMaterial({ color: kit.jacket, roughness: 0.8 });
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.088, 16, 10, 0, Math.PI * 2, 0, 1.15), capMat);
-    cap.position.set(0, 0.028, -0.004);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.098, 16, 10, 0, Math.PI * 2, 0, 0.88), capMat);
+    cap.position.set(0, 0.042, -0.004);
     cap.scale.set(1, 0.82, 1.08);
     bones.head.add(cap);
     const brim = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.008, 0.07), capMat);
-    brim.position.set(0, 0.062, 0.105);
+    brim.position.set(0, 0.082, 0.108);
     brim.rotation.x = 0.18;
     bones.head.add(brim);
+  } else if (variant % 4 === 3) {
+    // Ponytail only — a headband read as a dark band over the eyes
+    // at 768px, so that variant was reverted.
+    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), hairMat);
+    tail.scale.set(0.8, 2.1, 0.8);
+    tail.position.set(0, 0.010, -0.105);
+    bones.head.add(tail);
   }
   const stats = {
     arms: 2, legs: 2,
@@ -572,7 +608,7 @@ export function buildSweeper(team = 'red', variant = 0) {
       bones.spine.rotation.x = -0.50 + breathe;
       bones.chest.rotation.x = -0.38;
       bones.neck.rotation.x = -0.34;
-      bones.head.rotation.set(-0.06, 0, 0);
+      bones.head.rotation.set(0.30, -0.15, 0); // chin down to camera, clear of the hoisted broom
       const spec = {
         ...GRIPS.celebrate,
         L: [GRIPS.celebrate.L[0], GRIPS.celebrate.L[1] + bounce, GRIPS.celebrate.L[2]],
@@ -588,7 +624,7 @@ export function buildSweeper(team = 'red', variant = 0) {
       gripBoth(GRIPS.watch, broom);
     }
   }
-  return { mesh, bones, skeleton, pose, stand, gripPoint, fitBroom, stats, team };
+  return { mesh, bones, skeleton, pose, stand, gripPoint, fitBroom, stats, team, setExpression };
 }
 
 // ---------------------------------------------------------------- props
