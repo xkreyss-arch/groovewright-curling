@@ -124,6 +124,7 @@ function dashedRibbon(points, width, color, y) {
 // Deterministic ice spray: white chips kicked up behind a sliding
 // stone and under the brush pads. Seeded, so two renders match.
 let shardTex = null;
+let burstTex = null;
 function sprayAt(x, y, count, spread, seed, size = 0.016) {
   // Irregular shard sprite (own art): a jagged ice splinter, never a
   // square point — big white squares read as a rendering glitch.
@@ -271,13 +272,18 @@ function buildArena(scene) {
     ctx.fillStyle = '#f2f5f9'; ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = '#14335e'; ctx.fillRect(0, 0, w, 10);
     ctx.fillStyle = '#d92b2b'; ctx.fillRect(0, h - 8, w, 8);
-    ctx.font = '900 34px Arial, sans-serif';
-    ctx.textBaseline = 'middle';
-    for (let i = 0; i < 3; i++) {
+    // No wordmark on the boards: repeated text always cropped at a
+    // frame edge or hid behind a player. A plain stripe-and-diamond
+    // motif reads clean at any crop; the HUD carries the name.
+    for (let i = 0; i < 12; i++) {
+      const cx = 44 + i * 86;
+      ctx.fillStyle = i % 2 ? '#d92b2b' : '#e8a812';
+      ctx.beginPath();
+      ctx.moveTo(cx, 20); ctx.lineTo(cx + 16, h / 2);
+      ctx.lineTo(cx, h - 20); ctx.lineTo(cx - 16, h / 2);
+      ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#14335e';
-      ctx.fillText('GROOVEWRIGHT', 24 + i * 345, h / 2 + 2);
-      ctx.fillStyle = '#d92b2b';
-      ctx.fillRect(300 + i * 345, 18, 26, 26);
+      ctx.fillRect(cx + 28, h / 2 - 3, 30, 6);
     }
   });
   boardTex.wrapS = THREE.RepeatWrapping;
@@ -432,18 +438,21 @@ function buildArena(scene) {
     ctx.fillRect(0, 26, w, 12);
     ctx.fillStyle = 'rgba(20,51,94,0.16)';
     for (let x = 0; x < w; x += 128) ctx.fillRect(x, 0, 3, h);
-    // Original supporter banners + bunting across the wall.
-    const banners = [['EMBER!', '#b01e24'], ['GROOVEWRIGHT FINAL', '#14335e'],
-                     ['FJORD!', '#1d4fa1'], ['HURRY HARD!', '#a87408']];
-    banners.forEach(([txt, bg], i) => {
+    // Plain colour panels + bunting only — no banner text on the
+    // wall. In the end shot the scoreboard and winner label cover
+    // the top of the wall, so any words there read as cut-off
+    // fragments; colour blocks survive any crop.
+    const panels = ['#b01e24', '#14335e', '#1d4fa1', '#a87408'];
+    panels.forEach((bg, i) => {
       const bx = 24 + i * 252;
       ctx.fillStyle = bg; ctx.fillRect(bx, 58, 228, 74);
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
       ctx.strokeRect(bx + 4, 62, 220, 66);
-      ctx.font = '900 30px Arial, sans-serif';
-      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
-      ctx.fillText(txt, bx + 114, 108);
-      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.moveTo(bx + 114, 74); ctx.lineTo(bx + 140, 95);
+      ctx.lineTo(bx + 114, 116); ctx.lineTo(bx + 88, 95);
+      ctx.closePath(); ctx.fill();
     });
     const bunt = ['#d92b2b', '#ffd34d', '#2456d6', '#ffffff', '#1d9e75'];
     for (let x = 0; x < w; x += 42) {
@@ -452,9 +461,7 @@ function buildArena(scene) {
       ctx.moveTo(x, 168); ctx.lineTo(x + 42, 168); ctx.lineTo(x + 21, 206);
       ctx.closePath(); ctx.fill();
     }
-    ctx.font = '900 34px Arial, sans-serif';
-    ctx.fillStyle = 'rgba(20,51,94,0.35)';
-    ctx.fillText('CARVE THE GOLD · BEND THE STONE', 40, 244);
+    // (slogan removed with the banner text — same crop problem)
   });
   const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 });
   const farWall = new THREE.Mesh(new THREE.PlaneGeometry(30, 7), wallMat);
@@ -536,6 +543,29 @@ export function createScene3D(container, hud) {
     red.visible = blue.visible = false;
     scene.add(red, blue);
     stonePool.push({ red, blue });
+  }
+
+  // Stroboscopic ghosts of a struck stone: the same stone mesh,
+  // translucent, re-posed on earlier REAL simulation frames of its
+  // escape trail (sim.js records every tick), fading old -> current.
+  // Five per team so either colour can be the one knocked out.
+  const ghostPool = { red: [], blue: [] };
+  for (const team of ['red', 'blue']) {
+    for (let i = 0; i < 5; i++) {
+      const gStone = buildStone(team);
+      gStone.scale.setScalar(1.95);
+      gStone.traverse((o) => {
+        if (o.isMesh) {
+          o.material = o.material.clone();
+          o.material.transparent = true;
+          o.material.depthWrite = false;
+          o.castShadow = false; o.receiveShadow = false;
+        }
+      });
+      gStone.visible = false;
+      scene.add(gStone);
+      ghostPool[team].push(gStone);
+    }
   }
 
   const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.32, 40),
@@ -636,19 +666,103 @@ export function createScene3D(container, hud) {
       fxGroup.add(sprayAt(hero.x + 55, hero.y - 48, 30, 40, 6789));
       fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 30, 40, 24680));
     }
+    // Hide last frame's ghosts; re-posed below if a stone was struck.
+    for (const team of ['red', 'blue']) {
+      for (const gStone of ghostPool[team]) gStone.visible = false;
+    }
     if (struck && struck.trail && struck.trail.length > 1) {
       const pts = struck.trail;
-      // Long motion streak: pale wake, thin bright core — the eye
-      // follows it from the impact inside the house to the blue stone
-      // already clear of the rings. Never a solid painted road.
-      const wake = ribbon(pts, 0.60, 0xd6e9fa, 0.70, 0.015);
-      const edge = ribbon(pts, 0.38, 0x14335e, 0.82, 0.017);
-      const core = ribbon(pts, 0.22, 0x2f6df0, 0.96, 0.019);
+      // Bold direction streak under the strobe: wide pale wake, navy
+      // edge, bright team core, white centre line. The eye must be
+      // able to follow the exit path with the banner covered.
+      const teamCore = struck.team === 'red' ? 0xe03434 : 0x2f6df0;
+      const wake = ribbon(pts, 0.78, 0xd6e9fa, 0.85, 0.015);
+      const edge = ribbon(pts, 0.52, 0x14335e, 0.90, 0.017);
+      const core = ribbon(pts, 0.34, teamCore, 0.98, 0.019);
+      const centre = ribbon(pts, 0.13, 0xffffff, 0.95, 0.021);
       if (wake) fxGroup.add(wake);
       if (edge) fxGroup.add(edge);
       if (core) fxGroup.add(core);
+      if (centre) fxGroup.add(centre);
+      // Stroboscopic copies on REAL trail frames, sampled evenly by
+      // arc length from the pre-impact position to near the current
+      // stone (the solid stone itself is the last frame). Opacity
+      // fades old -> current; a white ring under each copy keeps
+      // overlapping ghosts separate at thumbnail size.
+      const cum = [0];
+      for (let i = 1; i < pts.length; i++) {
+        cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+      }
+      const total = cum[cum.length - 1] || 1;
+      const atFrac = (f) => {
+        const d = f * total;
+        let i = 1;
+        while (i < cum.length - 1 && cum[i] < d) i++;
+        const seg = (cum[i] - cum[i - 1]) || 1;
+        const k = Math.max(0, Math.min(1, (d - cum[i - 1]) / seg));
+        return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * k,
+                 y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * k };
+      };
+      const fracs = [0, 0.26, 0.52, 0.76, 0.93];
+      const opacs = [0.30, 0.44, 0.58, 0.72, 0.86];
+      const ghosts = ghostPool[struck.team] || ghostPool.blue;
+      fracs.forEach((f, i) => {
+        const p = atFrac(f);
+        const gStone = ghosts[i];
+        const v = toWorld(p.x, p.y);
+        gStone.position.set(v.x, 0.004 + i * 0.002, v.z);
+        gStone.visible = true;
+        gStone.traverse((o) => {
+          if (o.isMesh) o.material.opacity = opacs[i];
+        });
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.30, 0.36, 40),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true,
+            opacity: 0.35 + i * 0.13, side: THREE.DoubleSide, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(v.x, 0.023, v.z);
+        fxGroup.add(ring);
+      });
+      // Impact burst at the shooter/struck contact point: the
+      // nearest opposing stone to the pre-impact position is the
+      // shooter; burst sits midway between the two centres.
+      let shooter = null, best = Infinity;
+      for (const s of state.stones || []) {
+        if (s.dead || s.team === struck.team) continue;
+        const d = Math.hypot(s.x - pts[0].x, s.y - pts[0].y);
+        if (d < best) { best = d; shooter = s; }
+      }
+      const contact = shooter
+        ? { x: (shooter.x + pts[0].x) / 2, y: (shooter.y + pts[0].y) / 2 }
+        : pts[0];
+      // Camera-facing star sprite: flat ice-plane spikes vanish
+      // edge-on from this low camera, a sprite burst does not.
+      if (!burstTex) {
+        burstTex = canvasTexture(128, 128, (ctx) => {
+          ctx.clearRect(0, 0, 128, 128);
+          for (let k = 0; k < 8; k++) {
+            const a = (k / 8) * Math.PI * 2 + 0.39;
+            const len = k % 2 ? 38 : 60;
+            ctx.strokeStyle = k % 2 ? '#ffd34d' : '#ffffff';
+            ctx.lineWidth = k % 2 ? 7 : 9;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(64 + Math.cos(a) * 12, 64 + Math.sin(a) * 12);
+            ctx.lineTo(64 + Math.cos(a) * len, 64 + Math.sin(a) * len);
+            ctx.stroke();
+          }
+          ctx.fillStyle = '#fff3c4';
+          ctx.beginPath(); ctx.arc(64, 64, 13, 0, 7); ctx.fill();
+        });
+      }
+      const burst = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: burstTex, transparent: true, depthWrite: false, depthTest: false }));
+      const cv2 = toWorld(contact.x, contact.y);
+      burst.position.set(cv2.x, 0.30, cv2.z);
+      burst.scale.setScalar(0.52);
+      burst.renderOrder = 10;
+      fxGroup.add(burst);
       // Ice chips bursting off the contact point and the struck stone.
-      fxGroup.add(sprayAt(pts[0].x, pts[0].y, 110, 92, 13579, 0.034));
+      fxGroup.add(sprayAt(contact.x, contact.y, 130, 96, 13579, 0.036));
       fxGroup.add(sprayAt(struck.x, struck.y, 65, 66, 24681, 0.030));
     }
     scene.add(fxGroup);

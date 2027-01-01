@@ -345,16 +345,16 @@ export function buildSweeper(team = 'red', variant = 0) {
   const mouthMat = new THREE.MeshBasicMaterial({ color: 0xd94f4f });
   const brows = [];
   for (const sx of [-1, 1]) {
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 12), faceWhite);
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.031, 14, 12), faceWhite);
     white.scale.set(1, 1.22, 0.52);
-    white.position.set(sx * 0.038, 0.018, 0.090);
+    white.position.set(sx * 0.039, 0.016, 0.090);
     bones.head.add(white);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 12, 10), faceDark);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 12, 10), faceDark);
     pupil.scale.set(1, 1.28, 0.6);
-    pupil.position.set(sx * 0.038, 0.016, 0.102);
+    pupil.position.set(sx * 0.039, 0.014, 0.104);
     bones.head.add(pupil);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.037, 0.007, 0.009), faceDark);
-    brow.position.set(sx * 0.038, 0.064, 0.088);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.010, 0.010), faceDark);
+    brow.position.set(sx * 0.039, 0.062, 0.090);
     brow.rotation.z = sx * -0.18;
     bones.head.add(brow);
     brows.push(brow);
@@ -365,7 +365,7 @@ export function buildSweeper(team = 'red', variant = 0) {
   noseMesh.scale.set(0.85, 1.25, 0.9);
   noseMesh.position.set(0, -0.012, 0.104);
   bones.head.add(noseMesh);
-  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.023, 14, 10), mouthMat);
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.026, 14, 10), mouthMat);
   mouth.scale.set(1.25, 0.95, 0.5);
   mouth.position.set(0, -0.056, 0.092);
   bones.head.add(mouth);
@@ -395,39 +395,32 @@ export function buildSweeper(team = 'red', variant = 0) {
   }
   setExpression('shout');
 
-  // Hair styles differ per player: bun, team cap, or plain crown.
-  const hairMat = new THREE.MeshStandardMaterial({
-    color: HAIRS[variant % HAIRS.length], roughness: 0.85 });
-  if (variant % 4 !== 2) {
-    const hairCap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.096, 18, 12, 0, Math.PI * 2, 0, 0.86), hairMat);
-    hairCap.position.set(0, 0.066, -0.040);
-    hairCap.scale.set(1, 0.92, 1.09);
-    hairCap.rotation.x = -0.78;
-    bones.head.add(hairCap);
-  }
-  if (variant % 4 === 1) {
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), hairMat);
-    bun.position.set(0, 0.105, -0.055);
-    bones.head.add(bun);
-  } else if (variant % 4 === 2) {
-    const capMat = new THREE.MeshStandardMaterial({ color: kit.jacket, roughness: 0.8 });
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.098, 16, 10, 0, Math.PI * 2, 0, 0.88), capMat);
-    cap.position.set(0, 0.042, -0.004);
-    cap.scale.set(1, 0.82, 1.08);
-    bones.head.add(cap);
-    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.008, 0.07), capMat);
-    brim.position.set(0, 0.082, 0.108);
-    brim.rotation.x = 0.18;
-    bones.head.add(brim);
-  } else if (variant % 4 === 3) {
-    // Ponytail only — a headband read as a dark band over the eyes
-    // at 768px, so that variant was reverted.
-    const tail = new THREE.Mesh(new THREE.SphereGeometry(0.034, 10, 8), hairMat);
-    tail.scale.set(0.8, 2.1, 0.8);
-    tail.position.set(0, 0.010, -0.105);
-    bones.head.add(tail);
-  }
+  // Every player wears a team beanie covering the top of the head.
+  // The old dark hair cap/bun/ponytail read as a black hole or mask
+  // at 768px; a jacket-colour dome with a folded accent band and a
+  // small pompom reads as kit, never as a hole, and leaves brow,
+  // eyes and mouth on clear skin below the band.
+  const beanieMat = new THREE.MeshStandardMaterial({
+    color: kit.jacket, roughness: 0.85 });
+  const bandMat = new THREE.MeshStandardMaterial({
+    color: kit.accent, roughness: 0.85 });
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.106, 20, 14, 0, Math.PI * 2, 0, 1.42), beanieMat);
+  dome.position.set(0, 0.048, -0.012);
+  dome.scale.set(1, 0.96, 1.09);
+  dome.rotation.x = -0.36; // front edge lifted clear of the brows
+  bones.head.add(dome);
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.101, 0.106, 0.040, 24, 1, true), bandMat);
+  band.position.set(0, 0.088, -0.006);
+  band.scale.set(1, 1, 1.09);
+  band.rotation.x = -0.20;
+  band.material.side = THREE.DoubleSide;
+  bones.head.add(band);
+  const pompom = new THREE.Mesh(new THREE.SphereGeometry(0.030, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xf2f5f9, roughness: 0.95 }));
+  pompom.position.set(0, 0.150, -0.028);
+  bones.head.add(pompom);
   const stats = {
     arms: 2, legs: 2,
     bones: BONE_NAMES.length,
@@ -582,6 +575,7 @@ export function buildSweeper(team = 'red', variant = 0) {
     bones.chest.rotation.x = base.chest.x + Math.abs(s) * 0.02;
     bones.head.rotation.z = base.head.z - s * 0.03;
     bones.head.rotation.x = base.head.x + 0.16; // eyes on the stone, face still reads
+    bones.head.rotation.y = base.head.y - 0.42; // three-quarter to camera, never pure profile
     bones.neck.rotation.x = base.neck.x + 0.18;
     const spec = {
       ...GRIPS.sweep,
@@ -603,7 +597,7 @@ export function buildSweeper(team = 'red', variant = 0) {
     bones.spine.rotation.set(-0.42 + breathe, 0, 0);
     bones.chest.rotation.set(-0.30, kind === 'skip' ? -0.18 : 0.08, 0);
     bones.neck.rotation.set(-0.24, 0, 0);
-    bones.head.rotation.set(kind === 'skip' ? -0.18 : -0.04, kind === 'skip' ? 0.25 : -0.15, 0);
+    bones.head.rotation.set(kind === 'skip' ? -0.18 : -0.04, kind === 'skip' ? 0.10 : -0.38, 0);
     bones.thighL.rotation.set(0.48, 0, 0.05);
     bones.shinL.rotation.set(-0.22, 0, -0.02);
     bones.footL.rotation.set(-0.10, 0, 0);
@@ -616,7 +610,7 @@ export function buildSweeper(team = 'red', variant = 0) {
       bones.spine.rotation.x = -0.50 + breathe;
       bones.chest.rotation.x = -0.38;
       bones.neck.rotation.x = -0.34;
-      bones.head.rotation.set(0.30, -0.15, 0); // chin down to camera, clear of the hoisted broom
+      bones.head.rotation.set(0.30, -0.38, 0); // chin down, face turned to camera, clear of the broom
       const spec = {
         ...GRIPS.celebrate,
         L: [GRIPS.celebrate.L[0], GRIPS.celebrate.L[1] + bounce, GRIPS.celebrate.L[2]],
@@ -626,7 +620,7 @@ export function buildSweeper(team = 'red', variant = 0) {
     } else if (kind === 'skip') {
       gripBoth(GRIPS.skip, broom);
     } else if (kind === 'lean') {
-      bones.head.rotation.y = -0.35;
+      bones.head.rotation.y = -0.55;
       gripBoth(GRIPS.lean, broom);
     } else {
       gripBoth(GRIPS.watch, broom);
