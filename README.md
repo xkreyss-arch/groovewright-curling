@@ -47,9 +47,16 @@ and refill, a groove bends the carving team's own next stone (and the
 opponent's) against a no-groove control throw, take-out weight drives
 shot stone out, and the three skips call measurably different games.
 
-Screenshot states (`?shot=cover|price|menu|takeout|end`) are scripted throws
-through the real physics from a reachable scoreline; every HUD number
-is read from that match state.
+Screenshot states (`?shot=cover|price|takeout|end|menu`) come from one
+recorded match simulated through the real physics (`game/src/sim.js`):
+a tight score into end 8, blue lying shot, and the last red stone frozen
+on its gold groove. The cover's decision panel prices both choices —
+sweep it home or leave it — by simulating each branch to rest, so the
+printed consequences are computed from the state, never typed in. Every
+HUD number is read from that same match state. The arena is a floodlit
+night final: crowd on both boards, sweepers working the stone, skips
+calling the line, and the groove drawn as a trench of gold whose width
+is exactly the radius the physics steers with.
 
 ## Hand-in
 
