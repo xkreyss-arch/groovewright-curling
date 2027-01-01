@@ -1,6 +1,7 @@
-// GROOVEWRIGHT hand-in — LIVE TV BROADCAST (broadcast-live):
-// side-on TV camera, one thick gold groove channel across the
-// frame, stones at realistic proportion to house and players.
+// GROOVEWRIGHT hand-in — one 3D arena from menu to match result
+// (all modes, all 24 puzzles); top-down is the same scene from
+// above and the old 2D broadcast view is deleted, so the four
+// screenshots show exactly what a player plays.
 //
 // Copies game/ and screenshots/ into the output directory and writes
 // dossier.json with the kit's own buildDossier, so the dossier on disk

@@ -11,9 +11,12 @@ the sheet into the house, two skinned 3D sweepers working the moving
 stone between them, the skip pointing and shouting from behind the
 house, opponents watching from the boards, one scoreboard, and two
 outcome labels (LEAVE IT / SWEEP IT) priced by simulating both
-branches of the stone in flight. Press V to switch to the full
-top-down sheet, then the side-on broadcast camera — all three cameras
-draw the identical simulation state. 8 ends, 8 stones per team per end
+branches of the stone in flight. The 3D arena is the only view —
+menu, all three modes, all 24 puzzles, match result; the old 2D
+broadcast view is deleted. Press V to see the same 3D scene from
+directly above, and V again to return. "WINS" labels appear only
+on the true last stone of the match; earlier stones show the
+end-score outcome of each branch instead. 8 ends, 8 stones per team per end
 (16 stones an end), hammer throws last.
 
 The twist, and its price: sweeping does more than keep a stone's speed.
@@ -32,7 +35,7 @@ while it flies, so which stone was knocked out reads at a glance.
 
 ## Modes and CPU skips
 
-Menu (keys 1/2/3, Q/W/E, then START): **MATCH** 8 ends, **QUICK**
+Menu panel over the live 3D arena (keys 1/2/3, Q/W/E, then ENTER): **MATCH** 8 ends, **QUICK**
 3 ends, **TOURNAMENT** — 4-end matches up a ladder of all three CPU
 skips; beat one to face the next, lose and you are out. The skips call
 different games: **Vera Vane** the takeout artist smashes shot stone,
@@ -58,10 +61,17 @@ fine-aim, `M` menu, `R` restart. Stones stopping short of the hog line
 are removed; only the closest team's stones to the button score each
 end, ringed gold on the end banner (which never covers the house).
 
+Performance: instanced crowd, capped pixel ratio with dynamic
+resolution toward 60 fps on a normal laptop, and a 1024 shadow map
+refreshed at 6 Hz instead of every frame (static shadows).
+
 Tests: `node --test game/src/groove.test.js` — proves charges run out
 and refill, a groove bends the carving team's own next stone (and the
 opponent's) against a no-groove control throw, take-out weight drives
 shot stone out, and the three skips call measurably different games.
+`node --test game/src/representation.test.js` pins the contract
+that the screenshots represent real play (no 2D view, WINS gate,
+help-text placement, perf budget).
 `node --test game/src/hud-overlap.test.js` loads all four screenshot
 states in headless Chromium and proves no label or HUD box overlaps
 another in any of them.

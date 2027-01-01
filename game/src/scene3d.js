@@ -474,9 +474,18 @@ function buildArena(scene) {
 
 export function createScene3D(container, hud) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  // Perf budget for a normal laptop at 60 fps: cap the pixel ratio,
+  // and let main.js scale it down dynamically if frame times slip
+  // (setQuality below). The crowd is instanced (6 draw calls for
+  // ~500 people); the shadow map is 1024 and only re-rendered when
+  // the frame counter says so — static shadows, refreshed at 6 Hz
+  // while stones move, which the eye cannot catch on ice.
+  let qualityScale = 1;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -492,7 +501,7 @@ export function createScene3D(container, hud) {
   const key = new THREE.DirectionalLight(0xfff2e0, 2.6);
   key.position.set(-6, 11, -3);
   key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(1024, 1024);
   key.shadow.camera.left = -9; key.shadow.camera.right = 9;
   key.shadow.camera.top = 10; key.shadow.camera.bottom = -10;
   key.shadow.camera.far = 32;
@@ -579,6 +588,8 @@ export function createScene3D(container, hud) {
   let ghostGroup = null;
   let fxGroup = null;
   let hudKey = '';
+  let frameCount = 0;
+  let lastView = null;
   const camTarget = new THREE.Vector3(0.42, 0, -2.78);
   const camPos = new THREE.Vector3(-3.7, 4.75, -6.9);
 
@@ -914,54 +925,20 @@ export function createScene3D(container, hud) {
       camera.lookAt(camTarget.x, 0, camTarget.z);
     }
 
+    frameCount += 1;
+    if (frameCount % 10 === 0 || state.view !== lastView) {
+      renderer.shadowMap.needsUpdate = true;
+      lastView = state.view;
+    }
     renderer.render(scene, camera);
-    updateHud(state, t);
-  }
-
-  // Minimap: the same state from above, drawn small — house, groove,
-  // brush trail, ghost and every live stone, nothing invented.
-  function drawMinimap(state) {
-    const cv = hud.mapCanvas;
-    if (!cv) return;
-    const ctx = cv.getContext('2d');
-    const W2 = cv.width, H2 = cv.height;
-    const sx = (x) => 8 + (x - 140) / 1060 * (W2 - 16);
-    const sy = (y) => 6 + (y - 160) / 520 * (H2 - 12);
-    ctx.fillStyle = '#eaf2f9'; ctx.fillRect(0, 0, W2, H2);
-    const ring = (r, color) => {
-      ctx.fillStyle = color; ctx.beginPath();
-      ctx.ellipse(sx(HOUSE.x), sy(HOUSE.y),
-        r / 1060 * (W2 - 16), r / 520 * (H2 - 12), 0, 0, 7); ctx.fill();
+    // Honest perf probe for tooling: real draw calls / triangles of
+    // the frame just drawn, read from the renderer itself.
+    window.__groovePerf = {
+      calls: renderer.info.render.calls,
+      triangles: renderer.info.render.triangles,
+      pixelRatio: renderer.getPixelRatio(),
     };
-    ring(HOUSE.r12, '#2456b8'); ring(HOUSE.r8, '#f4f7fa');
-    ring(HOUSE.r4, '#c22424'); ring(HOUSE.button, '#f4f7fa');
-    ctx.strokeStyle = 'rgba(201,162,74,0.9)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
-    for (const team of ['red', 'blue']) {
-      const pts = (state.grooves || []).filter((g) => g.team === team);
-      if (pts.length < 2) continue;
-      ctx.strokeStyle = team === 'red' ? 'rgba(255,194,31,0.95)' : 'rgba(126,162,255,0.8)';
-      ctx.beginPath();
-      pts.forEach((p, i) => (i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y))));
-      ctx.stroke();
-    }
-    if (state.ghost && state.ghost.length > 1) {
-      ctx.strokeStyle = '#d92b2b'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      state.ghost.forEach((p, i) => (i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y))));
-      ctx.stroke(); ctx.setLineDash([]);
-    }
-    if (state.trail && state.trail.length > 1) {
-      ctx.strokeStyle = 'rgba(20,51,94,0.55)'; ctx.lineWidth = 2;
-      ctx.beginPath();
-      state.trail.forEach((p, i) => (i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y))));
-      ctx.stroke();
-    }
-    for (const s of state.stones) {
-      if (s.dead) continue;
-      ctx.fillStyle = s.team === 'red' ? '#d92b2b' : '#2456d6';
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.arc(sx(s.x), sy(s.y), 5, 0, 7); ctx.fill(); ctx.stroke();
-    }
+    updateHud(state, t);
   }
 
   function placeTag(el, world, dx = 0, dy = 0) {
@@ -977,7 +954,15 @@ export function createScene3D(container, hud) {
 
   function updateHud(state, t) {
     if (!hud) return;
+    if (state.hideHud) {
+      for (const el of Object.values(hud)) {
+        if (el && el.style) el.style.display = 'none';
+      }
+      hudKey = '';
+      return;
+    }
     const { m } = state;
+    if (hud.score) hud.score.style.display = '';
     const branches = state.branches;
     const keyStr = [m.score.red, m.score.blue, m.end, m.hammer,
       m.thrown.red, m.thrown.blue, m.charges?.red, m.charges?.blue,
@@ -1029,10 +1014,6 @@ export function createScene3D(container, hud) {
       if (hud.inventory) {
         hud.inventory.textContent = state.inventory || '';
         hud.inventory.style.display = state.inventory ? '' : 'none';
-      }
-      if (hud.map) {
-        hud.map.style.display = state.minimap ? '' : 'none';
-        if (state.minimap) drawMinimap(state);
       }
       if (hud.grooveTag) {
         hud.grooveTag.textContent = state.grooveTag || '';
@@ -1094,5 +1075,32 @@ export function createScene3D(container, hud) {
   window.addEventListener('resize', resize);
   resize();
 
-  return { render, resize, renderer, camera, scene };
+  // Dynamic resolution: main.js lowers the scale when frames run
+  // long and raises it back when there is headroom, holding the
+  // 60 fps target on weaker GPUs without touching the simulation.
+  function setQuality(scale) {
+    qualityScale = Math.max(0.45, Math.min(1, scale));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, 1.5) * qualityScale);
+    resize();
+  }
+  // Aim by raycasting the mouse through the live 3D camera onto the
+  // ice plane, then inverting toWorld — the aim ring sits exactly
+  // under the cursor in both the 3D and from-above cameras.
+  const raycaster = new THREE.Raycaster();
+  const icePlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  function screenToWorld(clientX, clientY) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const hit = new THREE.Vector3();
+    if (!raycaster.ray.intersectPlane(icePlane, hit)) return null;
+    return {
+      x: HOUSE.x + hit.z / SCALE,
+      y: HOUSE.y + hit.x / SCALE,
+    };
+  }
+  return { render, resize, renderer, camera, scene, setQuality, screenToWorld };
 }

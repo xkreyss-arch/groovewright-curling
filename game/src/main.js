@@ -1,19 +1,17 @@
-// GROOVEWRIGHT — LIVE TV BROADCAST final.
+// GROOVEWRIGHT — one 3D arena, menu to match result.
 //
-// The game is unchanged: 8 ends, 8 stones a team, hammer last, and
-// the gold groove you carve by sweeping bends every later stone.
-// What changed is the camera. Play happens in a live broadcast frame
-// — low behind the house, stone sliding toward the lens, sweepers
-// and skip big in frame, end-by-end scoreboard, LIVE tag, lower-third
-// and two outcome labels priced by simulating both branches of the
-// stone in flight. Press V (or click the camera switch) for the full
-// top-down sheet; the FROM ABOVE inset is that same state, smaller.
+// The game: 8 ends, 8 stones a team, hammer last, and the gold
+// groove you carve by sweeping bends every later stone. The 3D
+// renderer (scene3d.js) is the default and only view — menu, all
+// three modes, all 24 puzzles, match result. The old 2D broadcast
+// view is deleted; V switches between the broadcast-height 3D
+// camera and the same 3D scene seen from directly above. Menu and
+// puzzle screens are HUD-style panels over that live arena.
 //
-// Screenshot shots (?shot=cover|topdown|price|takeout|end|menu) stage
-// one recorded match simulated through the real physics (sim.js) and
-// freeze honest moments of it. Every number on screen — score, ends,
-// hammer, stones left, both branch outcomes, the predicted path —
-// comes out of that simulation, never from a hand-set HUD value.
+// Screenshot shots (?shot=cover|topdown|takeout|end|menu|puzzles)
+// freeze honest moments of one recorded match simulated through the
+// real physics (sim.js) — states a player reaches by playing. Every
+// number on screen comes out of that simulation, never hand-set.
 
 import { W, H, HOUSE, HACK, makeRng, clamp } from './config.js';
 import {
@@ -24,24 +22,22 @@ import {
   nextThrower, finishEnd, cpuCall, releaseVelocity,
   spendCharge, canCarve, MODES, SKIPS,
 } from './rules.js';
-import {
-  drawBroadcast, drawTopDown, drawMenuBroadcast, drawBannerBroadcast,
-  drawAimBroadcast, drawHintBroadcast, drawCharges, NAMES,
-} from './broadcast.js';
+const NAMES = { red: 'EMBER', blue: 'FJORD' };
 import { recordedMatch, freshState, ghostOf, branchOutcome } from './sim.js';
 import { createScene3D } from './scene3d.js';
 import { PUZZLES, puzzleSolved } from './puzzles.js';
 
-const canvas = document.getElementById('sheet');
 const wrap = document.getElementById('wrap');
+const menuOverlay = document.getElementById('menu-overlay');
+const menuPanel = document.getElementById('menu-panel');
+const puzzleOverlay = document.getElementById('puzzle-overlay');
+const puzzlePanel = document.getElementById('puzzle-panel');
 const glBox = document.getElementById('gl');
 const hud = {
   score: document.getElementById('hud-score'),
   decision: document.getElementById('hud-decision'),
   hint: document.getElementById('hud-hint'),
   shout: document.getElementById('hud-shout'),
-  map: document.getElementById('hud-map'),
-  mapCanvas: document.getElementById('hud-map-canvas'),
   banner: document.getElementById('hud-banner'),
   grooveTag: document.getElementById('hud-groove-tag'),
   ghostTag: document.getElementById('hud-ghost-tag'),
@@ -49,29 +45,35 @@ const hud = {
   controls: document.getElementById('hud-controls'),
 };
 let scene3d = null;
-function show3D(on) {
-  glBox.style.display = on ? 'block' : 'none';
-  hud.score.style.display = on ? '' : 'none';
-  hud.hint.style.display = on ? '' : 'none';
-  if (!on) {
-    hud.decision.style.display = 'none'; hud.shout.style.display = 'none';
-    hud.map.style.display = 'none'; hud.banner.style.display = 'none';
-    hud.grooveTag.style.display = 'none'; hud.ghostTag.style.display = 'none';
-    hud.inventory.style.display = 'none'; hud.controls.style.display = 'none';
-  }
-  if (on && !scene3d) scene3d = createScene3D(glBox, hud);
-  if (on) scene3d.resize();
+function arena() {
+  if (!scene3d) scene3d = createScene3D(glBox, hud);
   return scene3d;
 }
-const g = canvas.getContext('2d');
+function showOverlay(which) {
+  menuOverlay.style.display = which === 'menu' ? 'flex' : 'none';
+  puzzleOverlay.style.display = which === 'puzzles' ? 'flex' : 'none';
+}
+// Menu / puzzle backdrop: the same live 3D arena the match is played
+// in, empty sheet, players waiting — no separate 2D screen exists.
+let backdropState = null;
+function drawBackdrop(t) {
+  if (!backdropState) backdropState = freshState(MODES[0], SKIPS[0]);
+  arena().render({
+    m: backdropState.m, stones: [], grooves: [], hero: null,
+    heroTeam: 'red', trail: [], predicted: [], ghost: [],
+    branches: null, sweeping: false, shout: '', banner: '',
+    phaseLabel: '', status: '', inventory: '',
+    hint: '', hideHud: true,
+  }, t);
+}
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
 // ------------------------------------------------------ branch pricing
 //
 // Resume a frozen / in-flight stone two ways with the real physics
 // and record where it goes. branchOutcome (sim.js) prices the end;
-// this records the swept path so the broadcast can draw the
-// prediction the inset and main view share.
+// this records the swept path so the 3D view can draw the
+// prediction the inset and main camera share.
 
 function branchTrail(snap, sweeping) {
   const stones = clone(snap.stones);
@@ -93,17 +95,31 @@ function branchTrail(snap, sweeping) {
   return trail;
 }
 
-function branchLabel(branch) {
+// "WINS" is a match verdict, so it is printed only when the stone
+// in flight is the true last stone of the match (final end, 16th
+// stone). On every other stone the label shows the end-score
+// outcome that branch produces — who takes the end and the running
+// score — never a match win that has not happened.
+function isLastStoneOfMatch(m) {
+  return m.end === m.endsTotal && m.thrown.red + m.thrown.blue >= 16;
+}
+function branchLabel(branch, lastStone) {
   if (!branch) return '—';
-  const verdict = branch.winner === 'red' ? `${NAMES.red} WINS`
-    : branch.winner === 'blue' ? `${NAMES.blue} WINS` : 'TIED';
-  return `${verdict} ${branch.total.red}–${branch.total.blue}`;
+  if (lastStone) {
+    const verdict = branch.winner === 'red' ? `${NAMES.red} WINS`
+      : branch.winner === 'blue' ? `${NAMES.blue} WINS` : 'TIED';
+    return `${verdict} ${branch.total.red}–${branch.total.blue}`;
+  }
+  if (!branch.end?.team) return `BLANK END · ${branch.total.red}–${branch.total.blue}`;
+  return `${NAMES[branch.end?.team]} +${branch.end.points} · ` +
+    `${branch.total.red}–${branch.total.blue}`;
 }
 
 function branchesOf(snap) {
+  const last = isLastStoneOfMatch(snap.m);
   return {
-    leave: branchLabel(branchOutcome(snap, false)),
-    sweep: branchLabel(branchOutcome(snap, true)),
+    leave: branchLabel(branchOutcome(snap, false), last),
+    sweep: branchLabel(branchOutcome(snap, true), last),
   };
 }
 
@@ -115,25 +131,6 @@ function branchesOf(snap) {
 
 export const RECORDED = { seedFrom: 102, lastStoneTrim: 15 };
 
-function sceneFromSnap(snap, extra = {}) {
-  return {
-    m: snap.m,
-    stones: snap.stones,
-    grooves: snap.grooves,
-    hero: snap.hero
-      ? snap.stones[snap.stones.length - 1]
-      : null,
-    trail: snap.lastTrail ?? [],
-    ghost: [],
-    predicted: [],
-    struck: snap.struck ?? null,
-    branches: null,
-    sweeping: true,
-    t: 2.0,
-    ...extra,
-  };
-}
-
 // All four dossier screenshots come from the one 3D renderer
 // (scene3d.js) at four cameras, frozen from the recorded match.
 // Every number, label and path below is read or simulated from that
@@ -144,7 +141,7 @@ function sceneFromSnap(snap, extra = {}) {
 const INVENTORY = '8 ENDS · 16 STONES · 3 CPU SKIPS · 3 MODES · 24 PUZZLES';
 
 function drawShot3D(kind, snap, t) {
-  const s3 = show3D(true);
+  const s3 = arena();
   const m = snap.m;
   const hero = snap.hero ? snap.stones[snap.stones.length - 1] : null;
   const base = {
@@ -164,8 +161,8 @@ function drawShot3D(kind, snap, t) {
       predicted: branchTrail(snap, true),
       ghost: snap.ghostTrail ?? [],
       branches: kind === 'cover' ? {
-        leave: branchLabel(snap.leaveBranch),
-        sweep: branchLabel(snap.sweepBranch),
+        leave: branchLabel(snap.leaveBranch, isLastStoneOfMatch(m)),
+        sweep: branchLabel(snap.sweepBranch, isLastStoneOfMatch(m)),
       } : null,
       shout: kind === 'cover' ? 'HURRY HARD!' : '',
       phaseLabel: 'END 8 OF 8 · LAST STONE',
@@ -181,8 +178,7 @@ function drawShot3D(kind, snap, t) {
       grooveTagOffset: kind === 'cover' ? [442, -66] : [40, 118],
       ghostTag: 'NO GROOVE: MISSES',
       ghostTagOffset: kind === 'cover' ? [-190, -96] : [-350, -96],
-      minimap: kind === 'cover',
-      controls: kind === 'cover' && snap.lastCall ? { ...snap.lastCall, sweeping: true } : null,
+        controls: kind === 'cover' && snap.lastCall ? { ...snap.lastCall, sweeping: true } : null,
       hint: '',
     }, t);
     return;
@@ -201,7 +197,6 @@ function drawShot3D(kind, snap, t) {
       grooveTagAt: null,
       phaseLabel: `END ${m.end} OF ${m.endsTotal}`,
       status: `EMBER ${m.score.red}–${m.score.blue} FJORD · HAMMER EMBER · STONE ${m.thrown.red + m.thrown.blue} OF 16`,
-      minimap: true,
       controls: snap.lastCall ? { ...snap.lastCall, sweeping: true } : null,
       hint: '',
     }, t);
@@ -222,7 +217,6 @@ function drawShot3D(kind, snap, t) {
         : m.winner === 'blue' ? `FJORD WINS ${m.score.blue}–${m.score.red} · FINAL` : 'TIED · FINAL',
       phaseLabel: 'FINAL RESULT',
       status: `${m.endsTotal} ENDS PLAYED · LAST STONE RODE THE GROOVE HOME`,
-      minimap: true,
       hint: '',
     }, t);
   }
@@ -230,93 +224,20 @@ function drawShot3D(kind, snap, t) {
 
 function drawShot(kind) {
   const t = 2.0; // frozen clock: the same frame on every load
-  if (kind === 'menu') {
-    show3D(false);
-    drawMenuBroadcast(g, MODES, SKIPS, 0, 0, t);
-    return;
-  }
-  if (kind === 'puzzles') { drawPuzzleSelect(); return; }
+  if (kind === 'menu') { drawMenu(t); return; }
+  if (kind === 'puzzles') { drawPuzzleSelect(t); return; }
+  showOverlay(null);
   const match = recordedMatch(RECORDED);
   const snap = match.shots[kind === 'topdown' ? 'cover' : kind];
   if (!snap) return;
-  if (kind === 'cover' || kind === 'topdown' || kind === 'takeout' || kind === 'end') {
-    drawShot3D(kind, snap, t);
-    return;
-  }
-
-  if (kind === 'cover' || kind === 'topdown') {
-    const scene = sceneFromSnap(snap, {
-      predicted: branchTrail(snap, true),
-      branches: {
-        leave: branchLabel(snap.leaveBranch),
-        sweep: branchLabel(snap.sweepBranch),
-      },
-      lowerThird: 'LAST STONE · END 8',
-      sub: `${NAMES.red} ${snap.m.score.red}–${snap.m.score.blue} ${NAMES.blue} · blue lies shot · hammer ${NAMES[snap.m.hammer]}`,
-      // No caption bar on the cover: the outcome boxes carry the
-      // stakes, and the frame belongs to the groove.
-      shout: 'HURRY HARD!',
-    });
-    if (kind === 'topdown') { show3D(false); drawTopDown(g, scene); }
-    else {
-      const s3 = show3D(true);
-      s3.render({
-        m: snap.m, stones: snap.stones, grooves: snap.grooves,
-        hero: scene.hero, trail: scene.trail, predicted: scene.predicted,
-        branches: scene.branches, sweeping: true, shout: 'HURRY HARD!',
-        phaseLabel: 'END 8 OF 8 · LAST STONE',
-        hint: 'V — top-down / broadcast camera',
-      }, t);
-    }
-    return;
-  }
-  show3D(false);
-  if (kind === 'price') {
-    const scene = sceneFromSnap(snap, {
-      ghost: snap.ghostTrail ?? [],
-      caption: 'YOUR OWN GROOVE BENDS YOU TOO',
-      sub: `END ${snap.m.end} · the dashed line is the no-groove ghost`,
-      shout: 'OFF IT!',
-    });
-    drawBroadcast(g, scene);
-    return;
-  }
-  if (kind === 'takeout') {
-    const scene = sceneFromSnap(snap, {
-      caption: 'TAKEOUT! THE SHOT STONE FLIES',
-      captionHot: true,
-      sub: `END ${snap.m.end} · ${NAMES.red} ${snap.m.score.red}–${snap.m.score.blue} ${NAMES.blue}`,
-      shout: 'YES! THAT ONE!',
-    });
-    drawBroadcast(g, scene);
-    return;
-  }
-  if (kind === 'end') {
-    const m = snap.m;
-    const won = m.winner === 'red';
-    const counting = new Set(
-      (snap.result?.counting ?? []).map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`));
-    const scene = sceneFromSnap(snap, {
-      hero: null,
-      counting,
-      lowerThird: 'FINAL RESULT',
-      sub: `${NAMES.red} ${m.score.red}–${m.score.blue} ${NAMES.blue} · 8 ends played`,
-      caption: 'THE GOLD ROAD WINS THE FINAL',
-    });
-    drawBroadcast(g, scene);
-    drawBannerBroadcast(g,
-      won ? 'EMBER WINS' : m.winner === 'blue' ? 'FJORD WINS' : 'TIED',
-      [`${m.score.red}–${m.score.blue} after 8 ends`,
-        'the last stone rode the groove home'],
-      won ? 'red' : 'blue');
-  }
+  drawShot3D(kind, snap, t);
 }
 
 // ------------------------------------------------------------ live game
 
 const live = {
   screen: 'menu', // menu | play
-  view: '3d', // 3d | top | broadcast
+  view: '3d', // 3d | top — both are the same 3D scene; top is from above
   selMode: 0,
   selSkip: 0,
   state: null,
@@ -388,39 +309,50 @@ function startPuzzle(index) {
   live.branches = null; live.predicted = [];
 }
 
-function drawPuzzleSelect() {
-  show3D(false);
-  g.fillStyle = '#10283f'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#ffd34d';
-  g.font = '900 40px Arial, sans-serif';
-  g.fillText('24 LAST-STONE PUZZLES', 56, 66);
-  g.fillStyle = '#dbe7f4'; g.font = '700 19px Arial, sans-serif';
-  g.fillText('End 8 · tied 5-5 · blue lies shot · you throw the last stone. '
-    + `${live.solved.size}/24 solved`, 56, 98);
-  PUZZLES.forEach((puzzle, i) => {
-    const col = i % 6, row = Math.floor(i / 6);
-    const x = 56 + col * 196, y = 128 + row * 128;
-    const sel = i === live.puzzleSel;
-    g.fillStyle = sel ? '#b01e24' : 'rgba(255,255,255,0.10)';
-    g.beginPath(); g.roundRect(x, y, 182, 112, 12); g.fill();
-    if (sel) { g.strokeStyle = '#ffd34d'; g.lineWidth = 3; g.stroke(); }
-    g.fillStyle = '#ffffff'; g.font = '900 19px Arial, sans-serif';
-    g.fillText(`${puzzle.id}. ${puzzle.name}`, x + 14, y + 34);
-    g.font = '600 13.5px Arial, sans-serif'; g.fillStyle = '#dbe7f4';
-    const words = puzzle.goal.split(' ');
-    let line = '', ly = y + 58;
-    for (const w of words) {
-      if ((line + ' ' + w).length > 24) { g.fillText(line, x + 14, ly); ly += 18; line = w; }
-      else line = line ? line + ' ' + w : w;
-    }
-    if (line) g.fillText(line, x + 14, ly);
-    if (live.solved.has(puzzle.id)) {
-      g.fillStyle = '#7ee2a0'; g.font = '900 17px Arial, sans-serif';
-      g.fillText('SOLVED ✓', x + 14, y + 100);
-    }
-  });
-  g.fillStyle = '#ffffff'; g.font = '800 17px Arial, sans-serif';
-  g.fillText('Arrows choose · ENTER play · ESC menu', 56, H - 26);
+// Puzzle screen: same navy/gold/red panel style as the in-game HUD,
+// over the live 3D arena. Card text is boxed (fixed height, hidden
+// overflow) so no goal text can spill outside its card.
+function drawPuzzleSelect(t = 0) {
+  drawBackdrop(t);
+  showOverlay('puzzles');
+  const cards = PUZZLES.map((puzzle, i) => `
+    <div class="puzzle-card${i === live.puzzleSel ? ' sel' : ''}">
+      <b>${puzzle.id}. ${puzzle.name}</b>
+      <small>${puzzle.goal}</small>
+      ${live.solved.has(puzzle.id) ? '<span class="solved">SOLVED \u2713</span>' : ''}
+    </div>`).join('');
+  puzzlePanel.innerHTML = `
+    <h1 style="font-size:34px">24 LAST-STONE <span>PUZZLES</span></h1>
+    <p class="tagline">End 8 \u00B7 tied 5-5 \u00B7 blue lies shot \u00B7 you throw
+      the last stone \u00B7 ${live.solved.size}/24 solved</p>
+    <div class="puzzle-grid">${cards}</div>
+    <div class="keys">Arrows choose \u00B7 ENTER play \u00B7 ESC menu</div>`;
+}
+
+// Main menu: same panel style, over the same arena. Mode and skip
+// cards show the live selection; every line sits inside its box.
+function drawMenu(t = 0) {
+  drawBackdrop(t);
+  showOverlay('menu');
+  const modeCards = MODES.map((mode, i) => `
+    <div class="card${i === live.selMode ? ' sel' : ''}">
+      <b>${i + 1} \u00B7 ${mode.name}</b><small>${mode.blurb}</small>
+    </div>`).join('');
+  const skipCards = SKIPS.map((skip, i) => `
+    <div class="card${i === live.selSkip ? ' sel' : ''}">
+      <b>${'QWE'[i]} \u00B7 ${skip.name}</b><small>${skip.style}</small>
+    </div>`).join('');
+  menuPanel.innerHTML = `
+    <h1>GROOVEWRIGHT <span>FINAL</span></h1>
+    <p class="tagline">Sweep to carve gold grooves that bend later stones
+      \u2014 yours included. 8 ends \u00B7 16 stones \u00B7 3 CPU skips
+      \u00B7 3 modes \u00B7 24 puzzles.</p>
+    <div class="row-label">MODE</div>
+    <div class="cards">${modeCards}</div>
+    <div class="row-label">CPU SKIP</div>
+    <div class="cards">${skipCards}</div>
+    <div class="keys">1/2/3 mode \u00B7 Q/W/E skip \u00B7 ENTER start
+      \u00B7 P puzzles \u00B7 V camera (3D / from above)</div>`;
 }
 
 function thrower() {
@@ -640,75 +572,51 @@ function liveScene(t) {
 }
 
 function drawLive(t) {
-  if (live.screen === 'puzzles') { drawPuzzleSelect(); return; }
-  if (live.screen === 'menu') {
-    show3D(false);
-    drawMenuBroadcast(g, MODES, SKIPS, live.selMode, live.selSkip, t);
-    return;
-  }
-  if (live.view === '3d') {
-    const s3 = show3D(true);
-    const scene = liveScene(t);
-    let hint = 'V — top-down / broadcast camera';
-    if (live.puzzle && live.phase === 'aim') {
-      hint = `${live.puzzle.name}: ${live.puzzle.goal} · aim, hold to charge`;
-    } else if (live.phase === 'aim' || live.phase === 'charging') {
-      hint = live.phase === 'aim'
-        ? 'Aim with the mouse · A/D handle · hold to charge weight · V camera'
-        : 'Release to throw!';
-    } else if (live.phase === 'sliding' && live.hero && live.hero.team === 'red') {
-      hint = live.carveArmed
-        ? 'Hold mouse / SPACE to sweep + carve the gold groove · C disarms carve'
-        : 'Hold mouse / SPACE to sweep · C arms carve';
-    } else if (live.phase === 'cpuWait') {
-      hint = `${live.state.m.skip.name} is calling the shot…`;
-    } else if (live.banner) {
-      hint = `${live.banner.title} — ${live.banner.lines.join(' · ')}`;
-    }
-    s3.render({
-      m: scene.m, stones: scene.stones, grooves: scene.grooves,
-      hero: scene.hero, heroTeam: live.hero ? live.hero.team : 'red',
-      trail: scene.trail, predicted: scene.predicted,
-      branches: scene.branches, sweeping: scene.sweeping,
-      shout: live.sweeping ? 'HURRY HARD!' : '',
-      phaseLabel: live.puzzle ? `${live.puzzle.name} · LAST STONE` : `END ${scene.m.end} OF ${scene.m.endsTotal}`,
-      status: scene.sub,
-      banner: live.banner ? live.banner.title : '',
-      inventory: INVENTORY,
-      minimap: true,
-      ghost: scene.ghost,
-      struck: scene.struck,
-      aim: (live.phase === 'aim' || live.phase === 'charging') ? live.aim : null,
-      controls: {
-        kind: live.heroCall?.kind || (live.phase === 'aim' || live.phase === 'charging' ? 'aiming' : 'draw'),
-        power: live.heroCall?.power ?? live.power,
-        spin: live.heroCall?.spin ?? live.spin,
-        sweeping: live.sweeping, carve: live.carveArmed,
-      },
-      hint,
-    }, t);
-    return;
-  }
-  show3D(false);
+  if (live.screen === 'puzzles') { drawPuzzleSelect(t); return; }
+  if (live.screen === 'menu') { drawMenu(t); return; }
+  showOverlay(null);
+  const s3 = arena();
   const scene = liveScene(t);
-  if (live.view === 'top') drawTopDown(g, scene);
-  else drawBroadcast(g, scene);
-  drawCharges(g, live.state.m);
-  if (live.phase === 'aim' || live.phase === 'charging') {
-    drawAimBroadcast(g, live.aim, live.power, live.spin, 'red', live.view);
-    drawHintBroadcast(g, live.phase === 'aim'
-      ? 'Aim with the mouse · A/D handle · hold to charge weight · V camera'
-      : 'Release to throw!');
+  let hint = 'V \u2014 camera: 3D / from above';
+  if (live.puzzle && live.phase === 'aim') {
+    hint = `${live.puzzle.name}: ${live.puzzle.goal} \u00B7 aim, hold to charge`;
+  } else if (live.phase === 'aim' || live.phase === 'charging') {
+    hint = live.phase === 'aim'
+      ? 'Aim with the mouse \u00B7 A/D handle \u00B7 hold to charge weight \u00B7 V camera'
+      : 'Release to throw!';
   } else if (live.phase === 'sliding' && live.hero && live.hero.team === 'red') {
-    drawHintBroadcast(g, live.carveArmed
-      ? 'Hold mouse / SPACE to sweep + carve the gold groove · C disarms carve'
-      : 'Hold mouse / SPACE to sweep · C arms carve');
+    hint = live.carveArmed
+      ? 'Hold mouse / SPACE to sweep + carve the gold groove \u00B7 C disarms carve'
+      : 'Hold mouse / SPACE to sweep \u00B7 C arms carve';
   } else if (live.phase === 'cpuWait') {
-    drawHintBroadcast(g, `${live.state.m.skip.name} is calling the shot…`);
+    hint = `${live.state.m.skip.name} is calling the shot\u2026`;
+  } else if (live.banner) {
+    hint = `${live.banner.title} \u2014 ${live.banner.lines.join(' \u00B7 ')}`;
   }
-  if (live.banner) {
-    drawBannerBroadcast(g, live.banner.title, live.banner.lines, live.banner.team);
-  }
+  s3.render({
+    m: scene.m, stones: scene.stones, grooves: scene.grooves,
+    hero: scene.hero, heroTeam: live.hero ? live.hero.team : 'red',
+    trail: scene.trail, predicted: scene.predicted,
+    branches: scene.branches, sweeping: scene.sweeping,
+    shout: live.sweeping ? 'HURRY HARD!' : '',
+    phaseLabel: live.puzzle ? `${live.puzzle.name} \u00B7 LAST STONE` : `END ${scene.m.end} OF ${scene.m.endsTotal}`,
+    status: scene.sub,
+    banner: live.banner ? live.banner.title : '',
+    inventory: INVENTORY,
+    ghost: scene.ghost,
+    struck: scene.struck,
+    aim: (live.phase === 'aim' || live.phase === 'charging') ? live.aim : null,
+    // Top-down is the same 3D scene from directly above — the only
+    // other camera. There is no 2D view to switch to.
+    view: live.view === 'top' ? 'top' : undefined,
+    controls: {
+      kind: live.heroCall?.kind || (live.phase === 'aim' || live.phase === 'charging' ? 'aiming' : 'draw'),
+      power: live.heroCall?.power ?? live.power,
+      spin: live.heroCall?.spin ?? live.spin,
+      sweeping: live.sweeping, carve: live.carveArmed,
+    },
+    hint,
+  }, t);
 }
 
 // ---------------------------------------------------------------- input
@@ -742,7 +650,7 @@ function screenToWorld(px, py) {
 }
 
 function toggleView() {
-  live.view = live.view === '3d' ? 'top' : live.view === 'top' ? 'broadcast' : '3d';
+  live.view = live.view === '3d' ? 'top' : '3d';
 }
 
 wrap.addEventListener('mousemove', (ev) => {
@@ -750,22 +658,27 @@ wrap.addEventListener('mousemove', (ev) => {
   live.mouse.x = p.x;
   live.mouse.y = p.y;
   if (live.screen === 'play' && live.phase === 'aim') {
-    live.aim = screenToWorld(p.x, p.y);
+    // Raycast through the live 3D camera so the aim ring tracks the
+    // cursor on the ice; the sheet mapping is only a pre-render
+    // fallback.
+    const hit = scene3d?.screenToWorld(ev.clientX, ev.clientY);
+    live.aim = hit
+      ? { x: clamp(hit.x, 220, 1220), y: clamp(hit.y, 170, 670) }
+      : screenToWorld(p.x, p.y);
   }
 });
 
 wrap.addEventListener('mousedown', (ev) => {
   const p = canvasPos(ev);
   live.mouse.down = true;
-  // Camera switch button (bottom right in both views).
-  if (p.x >= W - 356 && p.y >= H - 58) {
-    toggleView();
-    live.mouse.down = false;
-    return;
-  }
   if (live.screen === 'puzzles') {
-    const col = Math.floor((p.x - 56) / 196), row = Math.floor((p.y - 128) / 128);
-    if (col >= 0 && col < 6 && row >= 0 && row < 4) startPuzzle(row * 6 + col);
+    const cards = puzzlePanel.querySelectorAll('.puzzle-card');
+    const idx = [...cards].findIndex((card) => {
+      const r = card.getBoundingClientRect();
+      return ev.clientX >= r.left && ev.clientX <= r.right &&
+        ev.clientY >= r.top && ev.clientY <= r.bottom;
+    });
+    if (idx >= 0) startPuzzle(idx);
     return;
   }
   if (live.screen === 'menu') {
@@ -864,11 +777,45 @@ if (shot) {
   }
 } else {
   let last = performance.now();
+  let quality = 1;
+  let slowFrames = 0;
+  let fastFrames = 0;
   const frame = (now) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
+    // Fixed-timestep accumulator: simulation advances in 1/60 steps
+    // for the REAL elapsed time, however slow rendering is, so a
+    // stone always slides at real speed — a weak GPU gets choppier
+    // frames, never slow-motion physics. Capped at one second of
+    // catch-up so a backgrounded tab cannot spiral.
+    const dt = Math.min(1, (now - last) / 1000);
     last = now;
-    update(dt);
+    let remaining = dt;
+    while (remaining > 0) {
+      const step = Math.min(1 / 60, remaining);
+      update(step);
+      remaining -= step;
+    }
     drawLive(now / 1000);
+    // Dynamic resolution toward the 60 fps target: three slow
+    // frames step the render scale down, two seconds of headroom
+    // step it back up. Simulation timing is untouched.
+    if (dt > 1 / 50 && quality > 0.6) {
+      if (++slowFrames >= 3) {
+        quality = Math.max(0.6, quality - 0.1);
+        arena().setQuality(quality);
+        slowFrames = 0;
+      }
+      fastFrames = 0;
+    } else if (dt < 1 / 75 && quality < 1) {
+      if (++fastFrames >= 120) {
+        quality = Math.min(1, quality + 0.15);
+        arena().setQuality(quality);
+        fastFrames = 0;
+      }
+      slowFrames = 0;
+    } else {
+      slowFrames = 0;
+      fastFrames = 0;
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
