@@ -242,9 +242,9 @@ function buildBodyGeometry() {
     // Hair lives on the back and crown only. The whole face front —
     // brow, eyes, cheeks, mouth — is skin at every ring, so no dark
     // band can cross the eyes (the old blindfold read).
-    if (ring >= 2 && f < -0.60) return C.hair;
-    if (ring >= 5 && f < -0.05) return C.hair;
-    if (ring >= 6 && f < 0.60) return C.hair;
+    // Hair is a separate crown cap (below), never vertex colour on
+    // the loft: the loft frame twists along the neck chain and
+    // painted hair wrapped onto cheeks/jaw as a black mask.
     return C.skin;
   };
   const nose = (theta) => 1 + 0.06 * Math.max(0, frontness(theta)) ** 8;
@@ -330,7 +330,7 @@ export function buildSweeper(team = 'red', variant = 0) {
   });
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.receiveShadow = false; // no black broom shadow across faces at 768px
   mesh.add(root);
   mesh.bind(skeleton);
   mesh.frustumCulled = false;
@@ -342,19 +342,19 @@ export function buildSweeper(team = 'red', variant = 0) {
   // arena shadow — they are the expression, not lit geometry.
   const faceDark = new THREE.MeshBasicMaterial({ color: 0x140d08 });
   const faceWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const mouthMat = new THREE.MeshBasicMaterial({ color: 0xa83232 });
+  const mouthMat = new THREE.MeshBasicMaterial({ color: 0xd94f4f });
   const brows = [];
   for (const sx of [-1, 1]) {
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.026, 14, 12), faceWhite);
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.028, 14, 12), faceWhite);
     white.scale.set(1, 1.22, 0.52);
     white.position.set(sx * 0.038, 0.018, 0.090);
     bones.head.add(white);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 12, 10), faceDark);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0115, 12, 10), faceDark);
     pupil.scale.set(1, 1.28, 0.6);
     pupil.position.set(sx * 0.038, 0.016, 0.102);
     bones.head.add(pupil);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.008, 0.009), faceDark);
-    brow.position.set(sx * 0.038, 0.060, 0.088);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.037, 0.007, 0.009), faceDark);
+    brow.position.set(sx * 0.038, 0.064, 0.088);
     brow.rotation.z = sx * -0.18;
     bones.head.add(brow);
     brows.push(brow);
@@ -376,12 +376,12 @@ export function buildSweeper(team = 'red', variant = 0) {
   // strain (sweeping), shout (skip), laugh (winners), down (losers).
   function setExpression(kind) {
     if (kind === 'strain') {
-      mouth.scale.set(1.28, 0.34, 0.5); mouth.position.y = -0.058;
+      mouth.scale.set(1.22, 0.52, 0.5); mouth.position.y = -0.058;
       teeth.visible = true; teeth.scale.set(1.05, 1.0, 1); teeth.position.y = -0.056;
       brows[0].rotation.z = 0.42; brows[1].rotation.z = -0.42;
     } else if (kind === 'laugh') {
-      mouth.scale.set(1.30, 0.52, 0.5); mouth.position.y = -0.056;
-      teeth.visible = true; teeth.scale.set(1.15, 1.2, 1); teeth.position.y = -0.046;
+      mouth.scale.set(1.12, 0.48, 0.5); mouth.position.y = -0.058;
+      teeth.visible = true; teeth.scale.set(1.05, 1.35, 1); teeth.position.y = -0.050;
       brows[0].rotation.z = -0.10; brows[1].rotation.z = 0.10;
     } else if (kind === 'down') {
       mouth.scale.set(0.95, 0.34, 0.5); mouth.position.y = -0.064;
@@ -398,6 +398,14 @@ export function buildSweeper(team = 'red', variant = 0) {
   // Hair styles differ per player: bun, team cap, or plain crown.
   const hairMat = new THREE.MeshStandardMaterial({
     color: HAIRS[variant % HAIRS.length], roughness: 0.85 });
+  if (variant % 4 !== 2) {
+    const hairCap = new THREE.Mesh(
+      new THREE.SphereGeometry(0.096, 18, 12, 0, Math.PI * 2, 0, 0.86), hairMat);
+    hairCap.position.set(0, 0.066, -0.040);
+    hairCap.scale.set(1, 0.92, 1.09);
+    hairCap.rotation.x = -0.78;
+    bones.head.add(hairCap);
+  }
   if (variant % 4 === 1) {
     const bun = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), hairMat);
     bun.position.set(0, 0.105, -0.055);
