@@ -1,4 +1,4 @@
-// GROOVEWRIGHT hand-in.
+// GROOVEWRIGHT hand-in — LIVE TV BROADCAST final (broadcast-live).
 //
 // Copies game/ and screenshots/ into the output directory and writes
 // dossier.json with the kit's own buildDossier, so the dossier on disk

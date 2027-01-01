@@ -4,7 +4,13 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/rank.svg)](https://make.fun/c/best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/reward.svg)](https://make.fun/c/best-curling-game-20261228-2125)
 
-A complete top-down curling game for desktop Chrome. 8 ends, 8 stones
+A complete curling game for desktop Chrome, presented as a LIVE TV
+broadcast of the final: low camera behind the house, stone sliding
+toward the lens, sweepers and skip big in frame, end-by-end
+scoreboard, LIVE tag, lower-third, a FROM ABOVE inset, and two
+outcome labels (LEAVE IT / SWEEP IT) priced by simulating both
+branches of the stone in flight. Press V for the full top-down
+sheet — both cameras draw the identical simulation state. 8 ends, 8 stones
 per team per end (16 stones an end), hammer throws last, big granite
 stones readable at thumbnail size, per-end score strip, stones-left and
 carving-charge pips always on the scoreboard.
@@ -47,16 +53,18 @@ and refill, a groove bends the carving team's own next stone (and the
 opponent's) against a no-groove control throw, take-out weight drives
 shot stone out, and the three skips call measurably different games.
 
-Screenshot states (`?shot=cover|price|takeout|end|menu`) come from one
+Screenshot states (`?shot=cover|topdown|price|takeout|end|menu`) come from one
 recorded match simulated through the real physics (`game/src/sim.js`):
 a tight score into end 8, blue lying shot, and the last red stone frozen
 on its gold groove. The cover's decision panel prices both choices —
 sweep it home or leave it — by simulating each branch to rest, so the
 printed consequences are computed from the state, never typed in. Every
-HUD number is read from that same match state. The arena is a floodlit
-night final: crowd on both boards, sweepers working the stone, skips
-calling the line, and the groove drawn as a trench of gold whose width
-is exactly the radius the physics steers with.
+HUD number is read from that same match state. The arena is a bright broadcast final: full varied crowd, boards and
+invented banners (EMBER v FJORD, Harbour Ice, Northlight Cup), two
+sweepers bent over their brooms with ice spray, the skip crouched in
+the foreground shouting, opponents waiting at the side, and the gold
+groove drawn as a thick carved channel whose world width is exactly
+the radius the physics steers with.
 
 ## Hand-in
 

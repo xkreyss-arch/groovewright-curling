@@ -1,159 +1,209 @@
-// GROOVEWRIGHT — main loop, input, and screenshot staging.
+// GROOVEWRIGHT — LIVE TV BROADCAST final.
 //
-// Two ways this file runs:
-//   Live: menu -> aim -> charge -> throw -> sweep/carve -> CPU reply,
-//   end after end, in the floodlit arena render.js draws.
-//   Shot (?shot=cover|price|takeout|end|menu): one recorded match is
-//   simulated through the real physics (sim.js) and frozen at four
-//   honest moments. Every HUD number, stone and groove in those frames
-//   comes from that simulation; the cover's decision panel prices both
-//   branches of the last stone by simulating each to rest.
+// The game is unchanged: 8 ends, 8 stones a team, hammer last, and
+// the gold groove you carve by sweeping bends every later stone.
+// What changed is the camera. Play happens in a live broadcast frame
+// — low behind the house, stone sliding toward the lens, sweepers
+// and skip big in frame, end-by-end scoreboard, LIVE tag, lower-third
+// and two outcome labels priced by simulating both branches of the
+// stone in flight. Press V (or click the camera switch) for the full
+// top-down sheet; the FROM ABOVE inset is that same state, smaller.
+//
+// Screenshot shots (?shot=cover|topdown|price|takeout|end|menu) stage
+// one recorded match simulated through the real physics (sim.js) and
+// freeze honest moments of it. Every number on screen — score, ends,
+// hammer, stones left, both branch outcomes, the predicted path —
+// comes out of that simulation, never from a hand-set HUD value.
 
-import { W, H, HOUSE, HACK, TEAMS, makeRng, clamp, dist } from './config.js';
+import { W, H, HOUSE, HACK, makeRng, clamp } from './config.js';
 import {
   newStone, stepStone, collideStones, cullStones, anyMoving,
   carveGroove, grooveSteer, speed,
 } from './physics.js';
 import {
-  newMatch, nextThrower, finishEnd, cpuCall, releaseVelocity,
+  nextThrower, finishEnd, cpuCall, releaseVelocity,
   spendCharge, canCarve, MODES, SKIPS,
 } from './rules.js';
 import {
-  drawArena, drawSheet, drawGrooves, drawStone, drawTrail, drawGhost,
-  drawStruck, drawActors, drawHud, drawDecision, drawDeck, drawCaption,
-  drawBanner, drawMenu, drawAim, drawBrush, drawHint, MENU_START,
-} from './render.js';
-import { recordedMatch, freshState, ghostOf } from './sim.js';
+  drawBroadcast, drawTopDown, drawMenuBroadcast, drawBannerBroadcast,
+  drawAimBroadcast, drawHintBroadcast, drawCharges, NAMES,
+} from './broadcast.js';
+import { recordedMatch, freshState, ghostOf, branchOutcome } from './sim.js';
 
 const canvas = document.getElementById('sheet');
 const g = canvas.getContext('2d');
+const clone = (v) => JSON.parse(JSON.stringify(v));
 
-// ---------------------------------------------------------- shot staging
+// ------------------------------------------------------ branch pricing
+//
+// Resume a frozen / in-flight stone two ways with the real physics
+// and record where it goes. branchOutcome (sim.js) prices the end;
+// this records the swept path so the broadcast can draw the
+// prediction the inset and main view share.
+
+function branchTrail(snap, sweeping) {
+  const stones = clone(snap.stones);
+  const grooves = clone(snap.grooves);
+  const hero = stones[stones.length - 1];
+  const trail = [{ x: hero.x, y: hero.y }];
+  let ticks = 0;
+  while (anyMoving(stones) && ticks < 60 * 40) {
+    ticks += 1;
+    for (const s of stones) {
+      if (s.dead || speed(s) <= 0) continue;
+      grooveSteer(grooves, s, 1 / 60, s === hero ? snap.throwId : -1);
+      stepStone(s, 1 / 60, s === hero && sweeping);
+    }
+    collideStones(stones);
+    if (ticks % 4 === 0) trail.push({ x: hero.x, y: hero.y });
+  }
+  trail.push({ x: hero.x, y: hero.y });
+  return trail;
+}
+
+function branchLabel(branch) {
+  if (!branch) return '—';
+  const verdict = branch.winner === 'red' ? `${NAMES.red} WINS`
+    : branch.winner === 'blue' ? `${NAMES.blue} WINS` : 'TIED';
+  const end = branch.end.team ? ` · +${branch.end.points} END` : ' · BLANK';
+  return `${verdict} ${branch.total.red}–${branch.total.blue}${end}`;
+}
+
+function branchesOf(snap) {
+  return {
+    leave: branchLabel(branchOutcome(snap, false)),
+    sweep: branchLabel(branchOutcome(snap, true)),
+  };
+}
+
+// -------------------------------------------------------- shot staging
 //
 // The recorded match: seed and last-stone trim found by searching
-// simulated matches for the cover's stakes — tight score into end 8,
-// red holding hammer, blue lying shot, sweep wins and leave loses.
-// Deterministic: the same match every load, in browser and in tests.
+// simulated matches for the cover's stakes — 5–5 into end 8, red
+// holding hammer, blue lying shot, sweep wins and leave loses.
 
 export const RECORDED = { seedFrom: 102, lastStoneTrim: 15 };
 
-function branchLine(branch) {
-  const end = branch.end.team
-    ? `${TEAMS[branch.end.team].name} scores ${branch.end.points}`
-    : 'Blank end';
-  const verdict = branch.winner === 'red' ? 'RED WINS'
-    : branch.winner === 'blue' ? 'BLUE WINS' : 'TIED';
-  return `${end} — ${verdict} ${branch.total.red}–${branch.total.blue}`;
+function sceneFromSnap(snap, extra = {}) {
+  return {
+    m: snap.m,
+    stones: snap.stones,
+    grooves: snap.grooves,
+    hero: snap.hero
+      ? snap.stones[snap.stones.length - 1]
+      : null,
+    trail: snap.lastTrail ?? [],
+    ghost: [],
+    predicted: [],
+    struck: snap.struck ?? null,
+    branches: null,
+    sweeping: true,
+    t: 2.0,
+    ...extra,
+  };
 }
 
 function drawShot(kind) {
-  const t = 2.0;                       // frozen clock: same frame always
+  const t = 2.0; // frozen clock: the same frame on every load
   if (kind === 'menu') {
-    drawMenu(g, 0, 0, t);
+    drawMenuBroadcast(g, MODES, SKIPS, 0, 0, t);
     return;
   }
   const match = recordedMatch(RECORDED);
-  const snap = match.shots[kind];
-  const { m, stones, grooves, hero } = snap;
+  const snap = match.shots[kind === 'topdown' ? 'cover' : kind];
+  if (!snap) return;
 
-  drawArena(g, t);
-  drawSheet(g);
-  drawGrooves(g, grooves, t);
-  if (kind === 'price') drawGhost(g, snap.ghostTrail);
-  if (kind === 'cover' || kind === 'price') {
-    drawTrail(g, snap.lastTrail, 'rgba(200,40,40,0.65)', 4);
+  if (kind === 'cover' || kind === 'topdown') {
+    const scene = sceneFromSnap(snap, {
+      predicted: branchTrail(snap, true),
+      branches: {
+        leave: branchLabel(snap.leaveBranch),
+        sweep: branchLabel(snap.sweepBranch),
+      },
+      lowerThird: 'LAST STONE · END 8',
+      sub: `${NAMES.red} ${snap.m.score.red}–${snap.m.score.blue} ${NAMES.blue} · blue lies shot · hammer ${NAMES[snap.m.hammer]}`,
+      caption: 'SWEEP IT HOME — OR LOSE THE FINAL',
+      captionHot: true,
+      shout: 'HURRY HARD!',
+    });
+    if (kind === 'topdown') drawTopDown(g, scene);
+    else drawBroadcast(g, scene);
+    return;
   }
-  if (kind === 'takeout') drawStruck(g, snap.struck);
-
-  const counting = kind === 'end' && snap.result
-    ? new Set(snap.result.counting.map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`))
-    : new Set();
-  const sorted = [...stones].sort((a, b) => a.y - b.y);
-  for (const s of sorted) {
-    drawStone(g, s, {
-      hero: hero && s.x === hero.x && s.y === hero.y && s.team === hero.team,
-      counting: counting.has(`${s.x.toFixed(1)},${s.y.toFixed(1)}`),
+  if (kind === 'price') {
+    const scene = sceneFromSnap(snap, {
+      ghost: snap.ghostTrail ?? [],
+      caption: 'YOUR OWN GROOVE BENDS YOU TOO',
+      sub: `END ${snap.m.end} · the dashed line is the no-groove ghost`,
+      shout: 'OFF IT!',
     });
+    drawBroadcast(g, scene);
+    return;
   }
-  drawActors(g, { hero, m, team: kind === 'end' ? (m.winner || 'red') : undefined, cheer: kind === 'end' && m.winner === 'red' }, t);
-
-  const lastStone = m.thrown.red + m.thrown.blue >= 15;
-  drawHud(g, m, {
-    pill: kind === 'cover' ? 'LAST STONE — WINNER TAKES IT'
-      : kind === 'end' ? 'FINAL'
-        : lastStone ? 'LAST STONE'
-          : m.hammer === 'red' ? 'HAMMER: YOU THROW LAST' : 'HAMMER: CPU THROWS LAST',
-    pillHot: kind === 'cover',
-    final: kind === 'end',
-  });
-
-  if (kind === 'cover') {
-    drawDecision(g, {
-      title: 'LAST STONE. END 8.',
-      sub: 'Blue lies shot. Yours rides the gold groove.',
-      options: [
-        { label: 'SWEEP IT HOME', result: branchLine(snap.sweepBranch), hot: true },
-        { label: 'LEAVE IT', result: branchLine(snap.leaveBranch), hot: false },
-      ],
+  if (kind === 'takeout') {
+    const scene = sceneFromSnap(snap, {
+      caption: 'TAKEOUT! THE SHOT STONE FLIES',
+      captionHot: true,
+      sub: `END ${snap.m.end} · ${NAMES.red} ${snap.m.score.red}–${snap.m.score.blue} ${NAMES.blue}`,
+      shout: 'YES! THAT ONE!',
     });
-    drawCaption(g, `SWEEP IT HOME — OR ${branchLine(snap.leaveBranch).split('—')[1].trim()}`, true);
-  } else if (kind === 'price') {
-    drawDecision(g, {
-      title: 'YOUR GROOVE BITES BACK',
-      sub: 'Dashed ghost: the straight throw.',
-      options: [{
-        label: `CARVE CHARGES LEFT: ${m.charges.red} OF 3`,
-        result: '…dragged your stone off the button.',
-        hot: false,
-      }],
-      lines: ['It bends every later stone. Yours too.'],
-    });
-    drawCaption(g, 'YOU CARVED IT. NOW IT STEERS YOU.');
-  } else if (kind === 'takeout') {
-    drawCaption(g, 'TAKEOUT! BLUE’S SHOT STONE FLIES', true);
-  } else if (kind === 'end') {
+    drawBroadcast(g, scene);
+    return;
+  }
+  if (kind === 'end') {
+    const m = snap.m;
     const won = m.winner === 'red';
-    drawBanner(g, won ? 'YOU WIN' : m.winner === 'blue' ? 'CPU WINS' : 'TIED', [
-      `Final score  RED ${m.score.red} — ${m.score.blue} BLUE`,
-      `Last stone rode the gold groove home.`,
-      `Counting stones ringed in gold.`,
-      `${m.mode.name} · vs ${m.skip.name}, ${m.skip.style.toLowerCase()}`,
-    ], { color: won ? '#ffd34d' : '#8fb6ff' });
-    drawCaption(g, won ? 'THE GOLD ROAD WINS THE FINAL' : 'THE FINAL IS DONE');
+    const counting = new Set(
+      (snap.result?.counting ?? []).map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`));
+    const scene = sceneFromSnap(snap, {
+      hero: null,
+      counting,
+      lowerThird: 'FINAL RESULT',
+      sub: `${NAMES.red} ${m.score.red}–${m.score.blue} ${NAMES.blue} · 8 ends played`,
+      caption: 'THE GOLD ROAD WINS THE FINAL',
+    });
+    drawBroadcast(g, scene);
+    drawBannerBroadcast(g,
+      won ? 'EMBER WINS' : m.winner === 'blue' ? 'FJORD WINS' : 'TIED',
+      [`${m.score.red}–${m.score.blue} after 8 ends`,
+        'the last stone rode the groove home'],
+      won ? 'red' : 'blue');
   }
-
-  drawDeck(g, m, {
-    sweepPower: hero ? clamp(speed(hero) / 220, 0, 1) : 0,
-    sweepLabel: hero ? 'brushes working' : '',
-  });
 }
 
-// ------------------------------------------------------------------ live
+// ------------------------------------------------------------ live game
 
 const live = {
-  screen: 'menu',          // menu | play
+  screen: 'menu', // menu | play
+  view: 'broadcast', // broadcast | top
   selMode: 0,
   selSkip: 0,
-  state: null,             // freshState() from sim.js shape
-  phase: 'aim',            // aim | charging | sliding | cpuWait | endBreak | matchEnd
+  state: null,
+  phase: 'aim', // aim | charging | sliding | cpuWait | endBreak | matchEnd
   aim: { x: HOUSE.x, y: HOUSE.y },
-  power: 40,
+  power: 62,
   powerDir: 1,
   spin: 1,
-  hero: null,              // stone currently sliding
+  carveArmed: true,
+  hero: null,
   heroCall: null,
-  brush: null,
-  sweeping: false,
-  carving: false,
-  chargedThisThrow: false,
   trail: [],
   ghost: [],
   struck: null,
-  banner: null,
+  sweeping: false,
+  carving: false,
+  chargedThisThrow: false,
+  cpuSweep: false,
+  cpuCarve: false,
   cpuTimer: 0,
-  rng: makeRng(987654),
-  mouse: { x: HOUSE.x, y: HOUSE.y, down: false },
+  banner: null,
+  lastResult: null,
+  branches: null,
+  predicted: [],
+  branchClock: 0,
+  mouse: { x: W / 2, y: H / 2, down: false },
   keys: new Set(),
+  rng: makeRng(987654321),
 };
 
 function startMatch() {
@@ -162,6 +212,8 @@ function startMatch() {
   live.phase = 'aim';
   live.banner = null;
   live.hero = null;
+  live.trail = [];
+  live.ghost = [];
   maybeCpu();
 }
 
@@ -171,9 +223,9 @@ function thrower() {
 
 function maybeCpu() {
   if (live.screen !== 'play') return;
-  const team = thrower();
-  if (!team) return endOfEnd();
-  if (team === 'blue') {
+  const who = thrower();
+  if (!who) return;
+  if (who === 'blue') {
     live.phase = 'cpuWait';
     live.cpuTimer = 0.9;
   } else {
@@ -185,7 +237,9 @@ function release(team, tx, ty, power, spin) {
   const { m, stones } = live.state;
   const stone = newStone(team, HACK.x, HACK.y);
   const v = releaseVelocity(HACK, tx, ty, power, spin);
-  stone.vx = v.vx; stone.vy = v.vy; stone.spin = spin;
+  stone.vx = v.vx;
+  stone.vy = v.vy;
+  stone.spin = spin;
   stone.moving = true;
   stones.push(stone);
   m.thrown[team] += 1;
@@ -196,6 +250,9 @@ function release(team, tx, ty, power, spin) {
   live.struck = null;
   live.chargedThisThrow = false;
   live.carving = false;
+  live.branches = null;
+  live.predicted = [];
+  live.branchClock = 0;
   live.phase = 'sliding';
 }
 
@@ -206,7 +263,7 @@ function cpuThrow() {
   live.cpuCarve = call.kind === 'draw' && canCarve(m, 'blue') && live.rng() < 0.7;
   release('blue', call.tx, call.ty,
     live.cpuSweep ? clamp((0.72 * (90 + 2.8 * call.power) - 90) / 2.8, 5, 100) : call.power,
-    call.ty >= HOUSE.y ? 1 : -1);
+    live.rng() < 0.5 ? 1 : -1);
 }
 
 function endOfEnd() {
@@ -217,56 +274,50 @@ function endOfEnd() {
     live.phase = 'matchEnd';
     const won = m.winner === 'red';
     live.banner = {
-      title: won ? 'YOU WIN' : m.winner === 'blue' ? 'CPU WINS' : 'TIED',
-      lines: [
-        `Final score  RED ${m.score.red} — ${m.score.blue} BLUE`,
-        m.mode.id === 'tournament'
-          ? (won && m.stage < SKIPS.length - 1
-            ? 'Next skip waits. Press SPACE.'
-            : 'Tournament over. Press M for menu.')
-          : 'Press M for menu · R to play again',
-      ],
-      color: won ? '#ffd34d' : '#8fb6ff',
+      title: won ? 'EMBER WINS' : m.winner === 'blue' ? 'FJORD WINS' : 'TIED',
+      lines: [`${m.score.red}–${m.score.blue} after ${m.endsTotal} ends`,
+        'ENTER — back to the menu'],
+      team: won ? 'red' : 'blue',
     };
   } else {
     live.phase = 'endBreak';
     live.banner = {
-      title: result.team ? `${TEAMS[result.team].name} +${result.points}` : 'BLANK END',
-      lines: [
-        `Score  RED ${m.score.red} — ${m.score.blue} BLUE`,
-        `End ${m.end} next · hammer ${m.hammer === 'red' ? 'yours' : 'CPU'}`,
-        'Grooves melt, charges refill. Press SPACE.',
-      ],
+      title: result.team ? `${NAMES[result.team]} +${result.points}` : 'BLANK END',
+      lines: [`${NAMES.red} ${m.score.red}–${m.score.blue} ${NAMES.blue}`,
+        `ENTER — end ${m.end}, hammer ${NAMES[m.hammer]}`],
+      team: result.team ?? 'red',
     };
   }
 }
 
 function nextEnd() {
-  const { m } = live.state;
+  const m = live.state.m;
   if (live.phase === 'matchEnd') {
-    if (m.mode.id === 'tournament' && m.winner === 'red' && m.stage < SKIPS.length - 1) {
-      live.selSkip = m.stage + 1;
+    if (m.mode.id === 'tournament' && m.winner === 'red' && live.selSkip < SKIPS.length - 1) {
+      live.selSkip += 1;
       live.state = freshState(MODES[live.selMode], SKIPS[live.selSkip]);
       live.state.m.stage = live.selSkip;
+      live.phase = 'aim';
+      live.banner = null;
+      maybeCpu();
     } else {
       live.screen = 'menu';
-      return;
     }
+    return;
   }
   live.state.stones = [];
   live.state.grooves = [];
   live.hero = null;
   live.banner = null;
+  live.trail = [];
+  live.ghost = [];
   live.phase = 'aim';
   maybeCpu();
 }
 
-// ------------------------------------------------------------- live tick
-
 function update(dt) {
   if (live.screen !== 'play') return;
   const { m, stones, grooves } = live.state;
-
   if (live.phase === 'charging') {
     live.power += live.powerDir * dt * 62;
     if (live.power >= 100) { live.power = 100; live.powerDir = -1; }
@@ -279,35 +330,28 @@ function update(dt) {
   if (live.phase !== 'sliding' || !live.hero) return;
 
   const hero = live.hero;
-  // Sweeping: the player holds mouse/SPACE and scrubs ahead of the
-  // stone; the CPU brushes its draws on the same terms. Carving spends
-  // one charge the first tick the brush bites, then cuts the groove
-  // along the stone's path for as long as the brush stays down.
   const wantSweep = hero.team === 'red'
     ? (live.mouse.down || live.keys.has(' '))
     : live.cpuSweep;
-  live.brush = hero.team === 'red'
-    ? { x: clamp(live.mouse.x, hero.x - 30, hero.x + 130), y: live.mouse.y }
-    : { x: hero.x + 56, y: hero.y };
-  const brushAhead = Math.abs(live.brush.y - hero.y) < 95;
-  live.sweeping = !!(wantSweep && brushAhead && speed(hero) > 12);
-  const wantCarve = hero.team === 'red' ? live.sweeping : (live.sweeping && live.cpuCarve);
-  if (wantCarve && !live.chargedThisThrow && canCarve(m, hero.team)
-      && hero.x > HACK.x + 60) {
+  live.sweeping = !!(wantSweep && speed(hero) > 12);
+  const wantCarve = hero.team === 'red'
+    ? (live.sweeping && live.carveArmed)
+    : (live.sweeping && live.cpuCarve);
+  if (wantCarve && !live.chargedThisThrow && canCarve(m, hero.team)) {
     spendCharge(m, hero.team);
     live.chargedThisThrow = true;
   }
   live.carving = !!(wantCarve && live.chargedThisThrow);
 
-  const steps = Math.max(1, Math.round(dt / (1 / 120)));
+  const steps = 2;
   const h = dt / steps;
-  for (let i = 0; i < steps; i += 1) {
+  for (let i = 0; i < steps; i++) {
+    const before = stones.map((s) => speed(s));
     for (const s of stones) {
       if (s.dead || speed(s) <= 0) continue;
       grooveSteer(grooves, s, h, s === hero ? live.state.throwId : -1);
       stepStone(s, h, s === hero && live.sweeping);
     }
-    const before = stones.map((s) => speed(s));
     collideStones(stones);
     stones.forEach((s, j) => {
       if (s !== hero && before[j] <= 4 && speed(s) > 40 && !live.struck) {
@@ -326,67 +370,84 @@ function update(dt) {
     live.struck.dead = live.struck.stone.dead;
   }
 
+  // Price both endings of the stone in flight, twice a second, by
+  // simulating each branch from the live state. This is the same
+  // arithmetic the cover prints.
+  live.branchClock -= dt;
+  if (live.branchClock <= 0 && speed(hero) > 20) {
+    live.branchClock = 0.5;
+    const snap = {
+      m: clone(m), stones: clone(stones), grooves: clone(grooves),
+      throwId: live.state.throwId,
+    };
+    live.branches = branchesOf(snap);
+    live.predicted = branchTrail(snap, true);
+  }
+
   if (!anyMoving(stones)) {
     cullStones(stones, hero);
     live.ghost = ghostOf(
-      { stones: stones.filter((s) => s !== hero), grooves },
-      { ...live.heroCall, sweep: live.sweeping },
-    );
+      { ...live.state, stones: stones.filter((s) => s !== hero) },
+      { ...live.heroCall, sweep: live.sweeping });
     live.hero = null;
     live.sweeping = false;
     live.carving = false;
-    maybeCpu();
+    live.branches = null;
+    live.predicted = [];
+    if (!thrower()) endOfEnd();
+    else maybeCpu();
   }
+}
+
+function liveScene(t) {
+  const { m, stones, grooves } = live.state;
+  const thrown = m.thrown.red + m.thrown.blue;
+  const counting = (live.phase === 'endBreak' || live.phase === 'matchEnd') && live.lastResult
+    ? new Set(live.lastResult.counting.map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`))
+    : new Set();
+  return {
+    m, stones, grooves,
+    hero: live.hero,
+    trail: live.trail,
+    ghost: live.hero ? [] : live.ghost,
+    predicted: live.predicted,
+    struck: live.struck,
+    branches: live.branches,
+    sweeping: live.sweeping,
+    counting,
+    t,
+    shout: live.sweeping ? 'HURRY HARD!' : 'LET IT RIDE!',
+    sub: `${NAMES.red} ${m.score.red}–${m.score.blue} ${NAMES.blue} · hammer ${NAMES[m.hammer]} · stone ${Math.min(16, thrown + (live.hero ? 0 : 1))} of 16`,
+  };
 }
 
 function drawLive(t) {
   if (live.screen === 'menu') {
-    drawMenu(g, live.selMode, live.selSkip, t);
+    drawMenuBroadcast(g, MODES, SKIPS, live.selMode, live.selSkip, t);
     return;
   }
-  const { m, stones, grooves } = live.state;
-  drawArena(g, t);
-  drawSheet(g);
-  drawGrooves(g, grooves, t);
-  if (!live.hero && live.ghost.length) drawGhost(g, live.ghost);
-  drawTrail(g, live.trail, 'rgba(200,40,40,0.55)', 4);
-  if (live.struck) drawStruck(g, live.struck);
-  const counting = (live.phase === 'endBreak' || live.phase === 'matchEnd') && live.lastResult
-    ? new Set(live.lastResult.counting.map((s) => `${s.x.toFixed(1)},${s.y.toFixed(1)}`))
-    : new Set();
-  for (const s of [...stones].sort((a, b) => a.y - b.y)) {
-    drawStone(g, s, {
-      hero: s === live.hero,
-      counting: counting.has(`${s.x.toFixed(1)},${s.y.toFixed(1)}`),
-    });
-  }
-  drawActors(g, { hero: live.hero, m: { ...m, turn: thrower() || m.hammer } }, t);
+  const scene = liveScene(t);
+  if (live.view === 'top') drawTopDown(g, scene);
+  else drawBroadcast(g, scene);
+  drawCharges(g, live.state.m);
   if (live.phase === 'aim' || live.phase === 'charging') {
-    drawAim(g, live.aim, live.power, live.spin, 'red');
+    drawAimBroadcast(g, live.aim, live.power, live.spin, 'red', live.view);
+    drawHintBroadcast(g, live.phase === 'aim'
+      ? 'Aim with the mouse · A/D handle · hold to charge weight · V camera'
+      : 'Release to throw!');
+  } else if (live.phase === 'sliding' && live.hero && live.hero.team === 'red') {
+    drawHintBroadcast(g, live.carveArmed
+      ? 'Hold mouse / SPACE to sweep + carve the gold groove · C disarms carve'
+      : 'Hold mouse / SPACE to sweep · C arms carve');
+  } else if (live.phase === 'cpuWait') {
+    drawHintBroadcast(g, `${live.state.m.skip.name} is calling the shot…`);
   }
-  if (live.hero && live.hero.team === 'red' && live.sweeping) {
-    drawBrush(g, live.brush, live.carving, t);
+  if (live.banner) {
+    drawBannerBroadcast(g, live.banner.title, live.banner.lines, live.banner.team);
   }
-  const thrown = m.thrown.red + m.thrown.blue;
-  drawHud(g, m, {
-    pill: live.phase === 'matchEnd' ? 'FINAL'
-      : thrown === 15 ? 'LAST STONE'
-        : thrower() === 'red' ? 'YOUR THROW' : 'CPU THROWING',
-    pillHot: thrown === 15 && live.phase !== 'matchEnd',
-    final: live.phase === 'matchEnd',
-  });
-  if (live.banner) drawBanner(g, live.banner.title, live.banner.lines, live.banner);
-  else if (live.phase === 'aim') drawHint(g, 'Aim with the mouse · hold SPACE to charge · A/D sets the turn');
-  else if (live.phase === 'sliding' && live.hero && live.hero.team === 'red') {
-    drawCaption(g, live.carving ? 'CARVING GOLD…' : 'SWEEP! HOLD + SCRUB AHEAD OF THE STONE');
-  }
-  drawDeck(g, m, {
-    sweepPower: live.sweeping ? clamp(speed(live.hero) / 220, 0, 1) : 0,
-    sweepLabel: live.carving ? 'carving' : live.sweeping ? 'sweeping' : '',
-  });
 }
 
-// ----------------------------------------------------------------- input
+// ---------------------------------------------------------------- input
 
 function canvasPos(ev) {
   const rect = canvas.getBoundingClientRect();
@@ -396,65 +457,102 @@ function canvasPos(ev) {
   };
 }
 
+// Screen -> world through whichever camera is live, so aiming works
+// in both views on the same sheet.
+function screenToWorld(px, py) {
+  if (live.view === 'top') {
+    const rect = { x: 24, y: 148, w: W - 48, h: 452 };
+    const s = Math.min(rect.w / 1170, rect.h / 616);
+    const ox = rect.x + (rect.w - 1170 * s) / 2;
+    const oy = rect.y + (rect.h - 616 * s) / 2;
+    return {
+      x: clamp(90 + (px - ox) / s, 220, 1220),
+      y: clamp(110 + (py - oy) / s, 170, 670),
+    };
+  }
+  const d = clamp(88000 / Math.max(30, py - 238), 180, 1400);
+  const x = 1420 - d;
+  const s = 760 / d;
+  const y = HOUSE.y + (px - 560 + (HOUSE.x - x) * 0.07) / s;
+  return { x: clamp(x, 220, 1220), y: clamp(y, 170, 670) };
+}
+
+function toggleView() {
+  live.view = live.view === 'broadcast' ? 'top' : 'broadcast';
+}
+
 canvas.addEventListener('mousemove', (ev) => {
-  live.mouse = { ...canvasPos(ev), down: live.mouse.down };
-  if (live.phase === 'aim' || live.phase === 'charging') {
-    live.aim = { x: clamp(live.mouse.x, 240, 1210), y: clamp(live.mouse.y, 190, 650) };
+  const p = canvasPos(ev);
+  live.mouse.x = p.x;
+  live.mouse.y = p.y;
+  if (live.screen === 'play' && live.phase === 'aim') {
+    live.aim = screenToWorld(p.x, p.y);
   }
 });
+
 canvas.addEventListener('mousedown', (ev) => {
   const p = canvasPos(ev);
   live.mouse.down = true;
-  if (live.screen === 'menu') {
-    if (p.x >= MENU_START.x && p.x <= MENU_START.x + MENU_START.w
-        && p.y >= MENU_START.y && p.y <= MENU_START.y + MENU_START.h) startMatch();
+  // Camera switch button (bottom right in both views).
+  if (p.x >= W - 356 && p.y >= H - 58) {
+    toggleView();
+    live.mouse.down = false;
     return;
   }
-  if (live.phase === 'aim') { live.phase = 'charging'; live.power = 12; live.powerDir = 1; }
+  if (live.screen === 'menu') {
+    startMatch();
+    return;
+  }
+  if (live.phase === 'aim' && thrower() === 'red') {
+    live.phase = 'charging';
+    live.power = 30;
+    live.powerDir = 1;
+  }
 });
+
 window.addEventListener('mouseup', () => {
+  const wasDown = live.mouse.down;
   live.mouse.down = false;
-  if (live.screen === 'play' && live.phase === 'charging') {
-    release('red', live.aim.x, live.aim.y, live.power, live.spin);
-  }
-});
-window.addEventListener('keydown', (ev) => {
-  const k = ev.key.toLowerCase();
-  live.keys.add(k === ' ' ? ' ' : k);
-  if (live.screen === 'menu') {
-    if (k >= '1' && k <= '3') live.selMode = Number(k) - 1;
-    if (k === 'q') live.selSkip = 0;
-    if (k === 'w') live.selSkip = 1;
-    if (k === 'e') live.selSkip = 2;
-    if (k === ' ' || k === 'enter') startMatch();
-    return;
-  }
-  if (k === 'a') live.spin = -1;
-  if (k === 'd') live.spin = 1;
-  if (k === 's') live.spin = 0;
-  if (k.startsWith('arrow')) {
-    ev.preventDefault();
-    if (k === 'arrowleft') live.aim.x -= 4;
-    if (k === 'arrowright') live.aim.x += 4;
-    if (k === 'arrowup') live.aim.y -= 4;
-    if (k === 'arrowdown') live.aim.y += 4;
-  }
-  if (k === ' ' && live.phase === 'aim') {
-    live.phase = 'charging'; live.power = 12; live.powerDir = 1;
-  }
-  if (k === ' ' && (live.phase === 'endBreak' || live.phase === 'matchEnd')) nextEnd();
-  if (k === 'm') live.screen = 'menu';
-  if (k === 'r') startMatch();
-});
-window.addEventListener('keyup', (ev) => {
-  const k = ev.key.toLowerCase();
-  live.keys.delete(k === ' ' ? ' ' : k);
-  if (k === ' ' && live.screen === 'play' && live.phase === 'charging') {
+  if (wasDown && live.screen === 'play' && live.phase === 'charging') {
     release('red', live.aim.x, live.aim.y, live.power, live.spin);
   }
 });
 
-// ------------------------------------------------------------------ boot
+window.addEventListener('keydown', (ev) => {
+  const key = ev.key.toLowerCase();
+  live.keys.add(key);
+  if (key === 'v') toggleView();
+  if (key === 'c') live.carveArmed = !live.carveArmed;
+  if (live.screen === 'menu') {
+    if (key >= '1' && key <= '3') live.selMode = Number(key) - 1;
+    if (key === 'q') live.selSkip = 0;
+    if (key === 'w') live.selSkip = 1;
+    if (key === 'e') live.selSkip = 2;
+    if (key === 'enter' || key === ' ') startMatch();
+    return;
+  }
+  if (key === 'a') live.spin = -1;
+  if (key === 'd') live.spin = 1;
+  if (key === 's') live.spin = 0;
+  if (key === 'enter' && (live.phase === 'endBreak' || live.phase === 'matchEnd')) {
+    nextEnd();
+  }
+  if (key === ' ' && live.phase === 'aim' && thrower() === 'red') {
+    live.phase = 'charging';
+    live.power = 30;
+    live.powerDir = 1;
+  }
+});
+
+window.addEventListener('keyup', (ev) => {
+  const key = ev.key.toLowerCase();
+  live.keys.delete(key);
+  if (key === ' ' && live.screen === 'play' && live.phase === 'charging') {
+    release('red', live.aim.x, live.aim.y, live.power, live.spin);
+  }
+});
+
+// ----------------------------------------------------------------- boot
 
 const shot = new URLSearchParams(location.search).get('shot');
 if (shot) {
@@ -462,7 +560,7 @@ if (shot) {
 } else {
   let last = performance.now();
   const frame = (now) => {
-    const dt = clamp((now - last) / 1000, 0, 0.05);
+    const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     update(dt);
     drawLive(now / 1000);
@@ -470,3 +568,4 @@ if (shot) {
   };
   requestAnimationFrame(frame);
 }
+
