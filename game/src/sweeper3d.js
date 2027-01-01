@@ -19,7 +19,7 @@
 // stone handle. One memorable thing: the athlete thrown over the brush.
 // Everything else stays quiet.
 
-import * as THREE from '../vendor/three/three.module.js';
+import * as THREE from '../vendor/three/three.module.min.js';
 
 // ---------------------------------------------------------------- palette
 const C = {

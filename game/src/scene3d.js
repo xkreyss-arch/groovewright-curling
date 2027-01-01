@@ -12,7 +12,7 @@
 // house centre at the origin. Scale keeps the game's own proportions
 // (house radius 152px = 1.83m), so stones stay big and readable.
 
-import * as THREE from '../vendor/three/three.module.js';
+import * as THREE from '../vendor/three/three.module.min.js';
 import { HOUSE, HACK, HOG_X, GROOVE_RADIUS } from './config.js';
 import { buildSweeper, buildBroom, buildStone } from './sweeper3d.js';
 
