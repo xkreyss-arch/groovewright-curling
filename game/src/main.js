@@ -1193,6 +1193,12 @@ window.addEventListener('keyup', (ev) => {
 
 // ----------------------------------------------------------------- boot
 
+// Debug/test hook: real live state for automated playability checks.
+window.__grooveState = () => ({
+  phase: live.phase, screen: live.screen,
+  feedback: live.feedback, trail: live.trail,
+  power: live.power, shotKind: live.shotKind, spin: live.spin,
+});
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');
 if (shot) {
