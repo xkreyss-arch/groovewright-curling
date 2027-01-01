@@ -406,7 +406,21 @@ export function buildSweeper(team = 'red') {
     bones.thighR.rotation.set(-0.38, 0, -0.05);
     bones.shinR.rotation.set(0.30, 0, 0.02);
     bones.footR.rotation.set(0.12, 0, 0);
-    if (kind === 'skip') {
+    if (kind === 'celebrate') {
+      // Winners: both arms thrown skyward, head up, chest open.
+      const bounce = Math.abs(Math.sin(t * 4.4)) * 0.05;
+      bones.hips.position.y = 1.00 + bounce;
+      bones.spine.rotation.x = -0.50 + breathe;
+      bones.chest.rotation.x = -0.38;
+      bones.neck.rotation.x = -0.34;
+      bones.head.rotation.set(-0.30, 0, 0);
+      bones.shoulderR.rotation.set(-2.92, 0, -0.38);
+      bones.elbowR.rotation.set(0.18, 0, 0);
+      bones.wristR.rotation.set(0, 0, 0);
+      bones.shoulderL.rotation.set(-2.78, 0, 0.42);
+      bones.elbowL.rotation.set(0.30, 0, 0);
+      bones.wristL.rotation.set(0, 0, 0);
+    } else if (kind === 'skip') {
       const jab = Math.sin(t * 5.2) * 0.05;
       bones.shoulderR.rotation.set(-1.38 + jab, 0, -0.30); // point at the house
       bones.elbowR.rotation.set(0.12, 0, 0);
@@ -452,8 +466,9 @@ export function buildBroom(team = 'red') {
     band.quaternion.copy(shaft.quaternion);
     group.add(band);
   }
-  // Flat rectangular brush pad on the ice, ahead of the stone.
-  const w = 0.27, d = 0.09, r = 0.035;
+  // Flat rectangular brush pad on the ice, ahead of the stone —
+  // oversized and team-bright so the broom head reads at thumbnail.
+  const w = 0.36, d = 0.13, r = 0.04;
   const shape = new THREE.Shape();
   shape.moveTo(-w / 2 + r, -d / 2);
   shape.lineTo(w / 2 - r, -d / 2); shape.quadraticCurveTo(w / 2, -d / 2, w / 2, -d / 2 + r);
@@ -462,7 +477,7 @@ export function buildBroom(team = 'red') {
   shape.lineTo(-w / 2, -d / 2 + r); shape.quadraticCurveTo(-w / 2, -d / 2, -w / 2 + r, -d / 2);
   const pad = new THREE.Mesh(
     new THREE.ExtrudeGeometry(shape, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 }),
-    new THREE.MeshStandardMaterial({ color: (TEAM_KIT[team] || TEAM_KIT.red).jacketDark, roughness: 0.9 }));
+    new THREE.MeshStandardMaterial({ color: accent, roughness: 0.85 }));
   pad.rotation.x = -Math.PI / 2;
   pad.position.set(0, 0.043, 0.86);
   pad.castShadow = true; pad.receiveShadow = true;

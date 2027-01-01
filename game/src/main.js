@@ -155,7 +155,7 @@ function drawShot3D(kind, snap, t) {
     // (grooveSteer bends any later stone crossing it, either team);
     // the ghost ends short-left of the house, so it misses.
     const redGroove = snap.grooves.filter((gr) => gr.team === 'red');
-    const tagAt = redGroove[Math.floor(redGroove.length * 0.45)] || null;
+    const tagAt = redGroove[Math.floor(redGroove.length * 0.20)] || null;
     s3.render({
       ...base,
       view: kind === 'cover' ? 'cover' : 'top',
@@ -170,7 +170,9 @@ function drawShot3D(kind, snap, t) {
       status: `TIED ${m.score.red}–${m.score.blue} · FJORD LIES SHOT · EMBER HAMMER, LAST STONE`,
       grooveTag: 'SWEPT GROOVE BENDS EVERY LATER STONE',
       grooveTagAt: tagAt,
+      grooveTagOffset: kind === 'cover' ? [72, 96] : [96, 80],
       ghostTag: 'NO GROOVE: MISSES',
+      ghostTagOffset: kind === 'cover' ? [-152, -72] : [-84, -96],
       minimap: kind === 'cover',
       hint: '',
     }, t);
@@ -185,8 +187,9 @@ function drawShot3D(kind, snap, t) {
       branches: null,
       shout: '',
       banner: 'TAKEOUT! SHOT STONE OUT',
-      grooveTag: snap.struck ? 'STRUCK STONE FLIES OUT' : '',
-      grooveTagAt: snap.struck ? { x: snap.struck.x, y: snap.struck.y } : null,
+      // No tag on the collision: the frame must read on its own.
+      grooveTag: '',
+      grooveTagAt: null,
       phaseLabel: `END ${m.end} OF ${m.endsTotal}`,
       status: `EMBER ${m.score.red}–${m.score.blue} FJORD · HAMMER EMBER · STONE ${m.thrown.red + m.thrown.blue} OF 16`,
       minimap: true,
