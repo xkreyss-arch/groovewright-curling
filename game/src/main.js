@@ -923,7 +923,7 @@ function drawLive(t) {
         live.phase === 'cpuWait' ? 'aim'
       : live.phase === 'delivery' ? 'delivery'
       : live.phase === 'sliding' ? 'follow'
-      : live.phase === 'feedback' ? 'top'
+      : live.phase === 'feedback' ? 'feedback'
       : 'house',
     delivery: live.delivery,
     heroTeam: live.hero ? live.hero.team

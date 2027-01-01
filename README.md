@@ -60,8 +60,23 @@ physics and asserts the goal — the claim stands only while 24/24 pass.
 
 ## Play
 
-Serve `game/` with any static server and open `index.html` (no network,
-no build step; the playable ZIP opens the same way). Click the shot,
+**Double-click `game/index.html`** — it plays straight from `file://`
+in desktop Chrome, no server and no network: the game ships as one
+classic script (`game/groovewright.min.js`, bundled from the readable
+sources in `game/src/` by `node tools/bundle.mjs`), because ES modules
+are blocked by CORS on `file://`. Every puzzle and turn starts with
+its own sensible shot type, power and curl; while aiming you see the
+predicted path (the real physics, simulated), the target ring and a
+large power meter. The delivery takes about 2.5 seconds — crouch,
+push, slide, release — for both teams, the moving stone stays centred
+with the sweepers beside and ahead of it, and while it slides the
+screen keeps only the score, the SWEEP button and the stone info.
+After the stone stops the players celebrate or show disappointment
+for the real result; a failed shot shows the path taken, the target,
+one plain computed reason (too heavy, too light, wrong curl, missed
+the stone) and a large RETRY button. Sound — ice slide, sweeping,
+stone collisions, crowd — is generated in code with Web Audio, no
+audio files, with a SOUND ON/OFF mute button. Click the shot,
 power and curl buttons, then THROW — or aim with the mouse, hold
 mouse/SPACE to charge power, release to throw. While your stone
 slides, hold the SWEEP button (or mouse/SPACE) to sweep and carve.
