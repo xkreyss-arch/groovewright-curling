@@ -23,14 +23,14 @@ import * as THREE from '../vendor/three/three.module.js';
 
 // ---------------------------------------------------------------- palette
 const C = {
-  jacket: new THREE.Color(0x173a63),
-  jacketDark: new THREE.Color(0x102a49),
-  stripe: new THREE.Color(0xd92b2b),
+  jacket: new THREE.Color(0xb01e24),
+  jacketDark: new THREE.Color(0x7d1218),
+  stripe: new THREE.Color(0xf2f5f9),
   stripeWhite: new THREE.Color(0xf2f5f9),
-  trousers: new THREE.Color(0x14161a),
-  trousersHi: new THREE.Color(0x23262d),
-  skin: new THREE.Color(0xdda87c),
-  skinShadow: new THREE.Color(0xc08a5c),
+  trousers: new THREE.Color(0x1a1d23),
+  trousersHi: new THREE.Color(0x2c3038),
+  skin: new THREE.Color(0xf2c491),
+  skinShadow: new THREE.Color(0xe0aa72),
   hair: new THREE.Color(0x2b1c12),
   glove: new THREE.Color(0x1d2129),
   shoe: new THREE.Color(0xe8ecf1),
@@ -204,11 +204,11 @@ const sideness = (theta) => Math.abs(Math.cos(theta));
 
 function jacketColor(theta) {
   const f = frontness(theta);
-  if (f > 0.996) return C.stripe;
-  if (f > 0.988) return C.stripeWhite;
-  if (sideness(theta) > 0.994 && Math.sin(theta) > -0.2) return C.stripe;
+  if (f > 0.997) return C.stripe;
   return f < -0.55 ? C.jacketDark : C.jacket;
 }
+// Sleeves: plain jacket, one thin cuff band near the wrist (t along arm).
+const sleeveColor = (theta, t) => (t > 0.86 && t < 0.92 ? C.stripeWhite : jacketColor(theta));
 const trouserColor = (theta) => (frontness(theta) > 0.6 ? C.trousersHi : C.trousers);
 const skinColor = (theta) => (frontness(theta) < -0.4 ? C.skinShadow : C.skin);
 const gloveColor = () => C.glove;
@@ -220,9 +220,11 @@ function buildBodyGeometry() {
 
   // Torso: pelvis -> waist -> chest -> shoulder line -> collar, one loft.
   L.addLoft([
-    { p: [0, 0.86, -0.16], rx: 0.155, rz: 0.115, bone: 'hips', color: trouserColor },
-    { p: J.hips, rx: 0.175, rz: 0.125, bone: 'hips', color: jacketColor },
-    { p: [0, 1.02, -0.02], rx: 0.160, rz: 0.115, bone: 'spine', color: jacketColor },
+    { p: [0, 0.84, -0.15], rx: 0.138, rz: 0.102, bone: 'hips', color: trouserColor },
+    { p: [0, 0.90, -0.125], rx: 0.152, rz: 0.110, bone: 'hips', color: trouserColor },
+    { p: J.hips, rx: 0.158, rz: 0.112, bone: 'hips', color: jacketColor },
+    { p: [0, 1.01, -0.03], rx: 0.150, rz: 0.108, bone: 'spine', color: jacketColor },
+    { p: [0, 1.02, -0.02], rx: 0.155, rz: 0.112, bone: 'spine', color: jacketColor },
     { p: J.spine, rx: 0.165, rz: 0.120, bone: 'spine', color: jacketColor },
     { p: [0, 1.16, 0.16], rx: 0.190, rz: 0.130, bone: 'chest', color: jacketColor },
     { p: J.chest, rx: 0.205, rz: 0.132, bone: 'chest', color: jacketColor },
@@ -234,11 +236,13 @@ function buildBodyGeometry() {
   // a radius bump, eye-socket shading painted into vertices.
   const headColor = (ring) => (theta) => {
     const f = frontness(theta);
-    if (ring >= 3 && f < -0.05) return C.hair;
-    if (ring >= 5 && f < 0.45) return C.hair;
-    return skinColor(theta);
+    if (ring >= 3 && f < -0.15) return C.hair;
+    if (ring >= 4 && f < 0.05) return C.hair;
+    if (ring >= 5 && f < 0.55) return C.hair;
+    if (ring >= 6) return C.hair;
+    return C.skin;
   };
-  const nose = (theta) => 1 + 0.10 * Math.max(0, frontness(theta)) ** 6;
+  const nose = (theta) => 1 + 0.06 * Math.max(0, frontness(theta)) ** 8;
   L.addLoft([
     { p: [0, 1.325, 0.375], rx: 0.052, rz: 0.055, bone: 'neck', color: skinColor },
     { p: [0, 1.385, 0.43], rx: 0.058, rz: 0.062, bone: 'neck', color: skinColor },
@@ -254,12 +258,12 @@ function buildBodyGeometry() {
     const sh = J[`shoulder${side}`], el = J[`elbow${side}`], wr = J[`wrist${side}`];
     const inward = side === 'L' ? 1 : -1;
     L.addLoft([
-      { p: [sh[0] + inward * 0.10, sh[1] - 0.01, sh[2] - 0.02], rx: 0.082, rz: 0.082, bone: 'chest', color: jacketColor },
-      { p: sh, rx: 0.078, rz: 0.080, bone: `shoulder${side}`, color: jacketColor },
-      { p: [(sh[0] + el[0]) / 2, (sh[1] + el[1]) / 2 + 0.01, (sh[2] + el[2]) / 2], rx: 0.062, rz: 0.064, bone: `shoulder${side}`, color: jacketColor },
-      { p: el, rx: 0.052, rz: 0.054, bone: `elbow${side}`, color: jacketColor },
-      { p: [(el[0] + wr[0]) / 2, (el[1] + wr[1]) / 2, (el[2] + wr[2]) / 2], rx: 0.047, rz: 0.049, bone: `elbow${side}`, color: jacketColor },
-      { p: [wr[0] + (el[0] - wr[0]) * 0.16, wr[1] + (el[1] - wr[1]) * 0.16, wr[2] + (el[2] - wr[2]) * 0.16], rx: 0.040, rz: 0.042, bone: `wrist${side}`, color: jacketColor },
+      { p: [sh[0] + inward * 0.10, sh[1] - 0.01, sh[2] - 0.02], rx: 0.082, rz: 0.082, bone: 'chest', color: sleeveColor },
+      { p: sh, rx: 0.078, rz: 0.080, bone: `shoulder${side}`, color: sleeveColor },
+      { p: [(sh[0] + el[0]) / 2, (sh[1] + el[1]) / 2 + 0.01, (sh[2] + el[2]) / 2], rx: 0.064, rz: 0.066, bone: `shoulder${side}`, color: sleeveColor },
+      { p: el, rx: 0.054, rz: 0.056, bone: `elbow${side}`, color: sleeveColor },
+      { p: [(el[0] + wr[0]) / 2, (el[1] + wr[1]) / 2, (el[2] + wr[2]) / 2], rx: 0.049, rz: 0.051, bone: `elbow${side}`, color: sleeveColor },
+      { p: [wr[0] + (el[0] - wr[0]) * 0.16, wr[1] + (el[1] - wr[1]) * 0.16, wr[2] + (el[2] - wr[2]) * 0.16], rx: 0.041, rz: 0.043, bone: `wrist${side}`, color: sleeveColor },
       { p: wr, rx: 0.043, rz: 0.047, bone: `wrist${side}`, color: gloveColor },
       { p: [wr[0] * 0.4, wr[1] - 0.055, wr[2] + 0.028], rx: 0.036, rz: 0.040, bone: `wrist${side}`, color: gloveColor },
     ], { radial: 24, samplesPerSpan: 7 });
@@ -270,12 +274,12 @@ function buildBodyGeometry() {
   const leg = (side) => {
     const th = J[`thigh${side}`], kn = J[`shin${side}`], an = J[`foot${side}`];
     L.addLoft([
-      { p: [th[0] * 0.55, th[1] + 0.07, th[2] - 0.03], rx: 0.098, rz: 0.100, bone: 'hips', color: trouserColor },
-      { p: th, rx: 0.092, rz: 0.096, bone: `thigh${side}`, color: trouserColor },
-      { p: [(th[0] + kn[0]) / 2, (th[1] + kn[1]) / 2, (th[2] + kn[2]) / 2 + 0.015], rx: 0.078, rz: 0.082, bone: `thigh${side}`, color: trouserColor },
-      { p: kn, rx: 0.060, rz: 0.064, bone: `shin${side}`, color: trouserColor },
-      { p: [(kn[0] + an[0]) / 2, (kn[1] + an[1]) / 2 + 0.02, (kn[2] + an[2]) / 2 - 0.02], rx: 0.056, rz: 0.060, bone: `shin${side}`, color: trouserColor },
-      { p: [an[0], an[1] + 0.05, an[2]], rx: 0.042, rz: 0.045, bone: `foot${side}`, color: trouserColor },
+      { p: [th[0] * 0.45, th[1] + 0.06, th[2] - 0.02], rx: 0.096, rz: 0.098, bone: 'hips', color: trouserColor },
+      { p: th, rx: 0.104, rz: 0.106, bone: `thigh${side}`, color: trouserColor },
+      { p: [(th[0] + kn[0]) / 2, (th[1] + kn[1]) / 2, (th[2] + kn[2]) / 2 + 0.015], rx: 0.090, rz: 0.094, bone: `thigh${side}`, color: trouserColor },
+      { p: kn, rx: 0.070, rz: 0.074, bone: `shin${side}`, color: trouserColor },
+      { p: [(kn[0] + an[0]) / 2, (kn[1] + an[1]) / 2 + 0.02, (kn[2] + an[2]) / 2 - 0.02], rx: 0.066, rz: 0.070, bone: `shin${side}`, color: trouserColor },
+      { p: [an[0], an[1] + 0.05, an[2]], rx: 0.046, rz: 0.049, bone: `foot${side}`, color: trouserColor },
       { p: an, rx: 0.040, rz: 0.043, bone: `foot${side}`, color: trouserColor },
     ], { radial: 26, samplesPerSpan: 7 });
   };
@@ -302,7 +306,13 @@ function buildBodyGeometry() {
   return L.build();
 }
 
-export function buildSweeper() {
+export const TEAM_KIT = {
+  red:  { jacket: 0xb01e24, jacketDark: 0x7d1218, accent: 0xd92b2b },
+  blue: { jacket: 0x1d4fa1, jacketDark: 0x143a7a, accent: 0x2456d6 },
+};
+export function buildSweeper(team = 'red') {
+  const kit = TEAM_KIT[team] || TEAM_KIT.red;
+  C.jacket.setHex(kit.jacket); C.jacketDark.setHex(kit.jacketDark);
   const { bones, skeleton, root } = buildSkeleton();
   const geometry = buildBodyGeometry();
   const material = new THREE.MeshStandardMaterial({
@@ -327,13 +337,15 @@ export function buildSweeper() {
   // feet stay planted (leg bones never rotate).
   const base = {};
   for (const n of BONE_NAMES) base[n] = bones[n].rotation.clone();
-  function pose(t, broom) {
-    const s = Math.sin((t / 2) * Math.PI * 2);
+  function pose(t, broom, phase = 0, effort = 1) {
+    const s = Math.sin(((t + phase) / 2) * Math.PI * 2) * effort;
     const sway = s * 0.055;
     bones.spine.rotation.z = base.spine.z + s * 0.045;
     bones.chest.rotation.z = base.chest.z + s * 0.05;
     bones.chest.rotation.x = base.chest.x + Math.abs(s) * 0.02;
     bones.head.rotation.z = base.head.z - s * 0.03;
+    bones.head.rotation.x = base.head.x + 0.38; // eyes down on the stone
+    bones.neck.rotation.x = base.neck.x + 0.18;
     for (const side of ['L', 'R']) {
       bones[`shoulder${side}`].rotation.z = base[`shoulder${side}`].z + s * 0.10;
       bones[`elbow${side}`].rotation.z = base[`elbow${side}`].z + s * 0.06;
@@ -345,18 +357,58 @@ export function buildSweeper() {
     }
     return { sway };
   }
-  return { mesh, bones, skeleton, pose, stats };
+
+  // Standing poses from the same skinned mesh: straighten the spine and
+  // legs, raise the root so both shoes plant, then gesture. The skip
+  // points down the sheet and shouts; opponents watch, broom upright.
+  function stand(t, kind = 'watch') {
+    const breathe = Math.sin(t * 1.6) * 0.012;
+    bones.hips.position.set(0, 1.00, -0.04);
+    bones.hips.rotation.set(0.04, 0, 0);
+    bones.spine.rotation.set(-0.42 + breathe, 0, 0);
+    bones.chest.rotation.set(-0.30, kind === 'skip' ? -0.18 : 0.08, 0);
+    bones.neck.rotation.set(-0.24, 0, 0);
+    bones.head.rotation.set(kind === 'skip' ? -0.18 : -0.04, kind === 'skip' ? 0.25 : -0.15, 0);
+    // legs: rotate each chain back under the hips so shoes plant flat
+    bones.thighL.rotation.set(0.48, 0, 0.05);
+    bones.shinL.rotation.set(-0.22, 0, -0.02);
+    bones.footL.rotation.set(-0.10, 0, 0);
+    bones.thighR.rotation.set(-0.38, 0, -0.05);
+    bones.shinR.rotation.set(0.30, 0, 0.02);
+    bones.footR.rotation.set(0.12, 0, 0);
+    if (kind === 'skip') {
+      const jab = Math.sin(t * 5.2) * 0.05;
+      bones.shoulderR.rotation.set(-1.38 + jab, 0, -0.30); // point at the house
+      bones.elbowR.rotation.set(0.12, 0, 0);
+      bones.wristR.rotation.set(0, 0, 0);
+      bones.shoulderL.rotation.set(0.55, 0, 0.35);          // broom hand low
+      bones.elbowL.rotation.set(0.35, 0, 0);
+    } else if (kind === 'lean') {
+      bones.shoulderR.rotation.set(0.30, 0, -0.30);
+      bones.elbowR.rotation.set(0.55, 0, 0);
+      bones.shoulderL.rotation.set(0.30, 0, 0.30);
+      bones.elbowL.rotation.set(0.55, 0, 0);
+      bones.head.rotation.y = -0.35;
+    } else {
+      bones.shoulderR.rotation.set(0.18, 0, -0.22);
+      bones.elbowR.rotation.set(0.30, 0, 0);
+      bones.shoulderL.rotation.set(0.18, 0, 0.22);
+      bones.elbowL.rotation.set(0.30, 0, 0);
+    }
+  }
+  return { mesh, bones, skeleton, pose, stand, stats, team };
 }
 
 // ---------------------------------------------------------------- props
-export function buildBroom() {
+export function buildBroom(team = 'red') {
+  const accent = (TEAM_KIT[team] || TEAM_KIT.red).accent;
   const group = new THREE.Group();
   const padTop = new THREE.Vector3(0.0, 0.045, 0.86);
   const shaftTop = new THREE.Vector3(0.01, 1.14, 0.375);
   const dir = shaftTop.clone().sub(padTop);
   const len = dir.length();
   const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.016, 0.016, len, 14),
+    new THREE.CylinderGeometry(0.021, 0.021, len, 14),
     new THREE.MeshStandardMaterial({ color: 0x22262e, roughness: 0.45, metalness: 0.35 }));
   shaft.position.copy(padTop).addScaledVector(dir, 0.5);
   shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
@@ -365,13 +417,13 @@ export function buildBroom() {
   for (const f of [0.60, 0.87]) {
     const band = new THREE.Mesh(
       new THREE.CylinderGeometry(0.0185, 0.0185, 0.11, 14),
-      new THREE.MeshStandardMaterial({ color: 0xd92b2b, roughness: 0.8 }));
+      new THREE.MeshStandardMaterial({ color: accent, roughness: 0.8 }));
     band.position.copy(padTop).addScaledVector(dir, f);
     band.quaternion.copy(shaft.quaternion);
     group.add(band);
   }
   // Flat rectangular brush pad on the ice, ahead of the stone.
-  const w = 0.21, d = 0.075, r = 0.03;
+  const w = 0.27, d = 0.09, r = 0.035;
   const shape = new THREE.Shape();
   shape.moveTo(-w / 2 + r, -d / 2);
   shape.lineTo(w / 2 - r, -d / 2); shape.quadraticCurveTo(w / 2, -d / 2, w / 2, -d / 2 + r);
@@ -380,7 +432,7 @@ export function buildBroom() {
   shape.lineTo(-w / 2, -d / 2 + r); shape.quadraticCurveTo(-w / 2, -d / 2, -w / 2 + r, -d / 2);
   const pad = new THREE.Mesh(
     new THREE.ExtrudeGeometry(shape, { depth: 0.035, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 2 }),
-    new THREE.MeshStandardMaterial({ color: 0x173a63, roughness: 0.9 }));
+    new THREE.MeshStandardMaterial({ color: (TEAM_KIT[team] || TEAM_KIT.red).jacketDark, roughness: 0.9 }));
   pad.rotation.x = -Math.PI / 2;
   pad.position.set(0, 0.043, 0.86);
   pad.castShadow = true; pad.receiveShadow = true;
@@ -394,7 +446,7 @@ export function buildBroom() {
   return group;
 }
 
-export function buildStone() {
+export function buildStone(team = 'red') {
   const group = new THREE.Group();
   const pts = [];
   const profile = [
@@ -420,7 +472,11 @@ export function buildStone() {
     new THREE.MeshStandardMaterial({ map: tex, roughness: 0.32, metalness: 0.05 }));
   body.castShadow = true; body.receiveShadow = true;
   group.add(body);
-  const red = new THREE.MeshStandardMaterial({ color: 0xc22424, roughness: 0.4 });
+  const capColor = team === 'blue' ? 0x2456d6 : 0xd92b2b;
+  const red = new THREE.MeshStandardMaterial({ color: capColor, roughness: 0.38 });
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.108, 0.026, 40), red);
+  cap.position.set(0, 0.142, 0); cap.castShadow = true;
+  group.add(cap);
   for (const sx of [-0.055, 0.055]) {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.013, 0.055, 12), red);
     post.position.set(sx, 0.165, 0); post.castShadow = true;
@@ -430,7 +486,6 @@ export function buildStone() {
   grip.rotation.z = Math.PI / 2;
   grip.position.set(0, 0.196, 0); grip.castShadow = true;
   group.add(grip);
-  group.position.set(0.02, 0, 0.52);
   return group;
 }
 

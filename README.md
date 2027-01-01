@@ -4,18 +4,17 @@
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/rank.svg)](https://make.fun/c/best-curling-game-20261228-2125)
 [![reward](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/reward.svg)](https://make.fun/c/best-curling-game-20261228-2125)
 
-A complete curling game for desktop Chrome, presented as a LIVE TV
-broadcast of the final: a side-on TV camera with the gold groove
-as one thick channel across the frame, the stone riding it toward
-the house, sweepers bent over their brooms either side of it, the
-skip shouting from the foreground, end-by-end
-scoreboard, LIVE tag, lower-third, a FROM ABOVE inset, and two
+A complete curling game for desktop Chrome, played in a real-time 3D
+arena (Three.js, vendored locally — zero network): a high three-quarter
+broadcast camera over bright ice, the carved gold groove bending across
+the sheet into the house, two skinned 3D sweepers working the moving
+stone between them, the skip pointing and shouting from behind the
+house, opponents watching from the boards, one scoreboard, and two
 outcome labels (LEAVE IT / SWEEP IT) priced by simulating both
-branches of the stone in flight. Press V for the full top-down
-sheet — both cameras draw the identical simulation state. 8 ends, 8 stones
-per team per end (16 stones an end), hammer throws last, stones at realistic
-proportion to the house and players, per-end score strip, stones-left and
-carving-charge pips always on the scoreboard.
+branches of the stone in flight. Press V to switch to the full
+top-down sheet, then the side-on broadcast camera — all three cameras
+draw the identical simulation state. 8 ends, 8 stones per team per end
+(16 stones an end), hammer throws last.
 
 The twist, and its price: sweeping does more than keep a stone's speed.
 While you sweep ahead of your sliding stone, the brush **carves a glowing

@@ -29,8 +29,27 @@ import {
   drawAimBroadcast, drawHintBroadcast, drawCharges, NAMES,
 } from './broadcast.js';
 import { recordedMatch, freshState, ghostOf, branchOutcome } from './sim.js';
+import { createScene3D } from './scene3d.js';
 
 const canvas = document.getElementById('sheet');
+const wrap = document.getElementById('wrap');
+const glBox = document.getElementById('gl');
+const hud = {
+  score: document.getElementById('hud-score'),
+  decision: document.getElementById('hud-decision'),
+  hint: document.getElementById('hud-hint'),
+  shout: document.getElementById('hud-shout'),
+};
+let scene3d = null;
+function show3D(on) {
+  glBox.style.display = on ? 'block' : 'none';
+  hud.score.style.display = on ? '' : 'none';
+  hud.hint.style.display = on ? '' : 'none';
+  if (!on) { hud.decision.style.display = 'none'; hud.shout.style.display = 'none'; }
+  if (on && !scene3d) scene3d = createScene3D(glBox, hud);
+  if (on) scene3d.resize();
+  return scene3d;
+}
 const g = canvas.getContext('2d');
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -106,6 +125,7 @@ function sceneFromSnap(snap, extra = {}) {
 function drawShot(kind) {
   const t = 2.0; // frozen clock: the same frame on every load
   if (kind === 'menu') {
+    show3D(false);
     drawMenuBroadcast(g, MODES, SKIPS, 0, 0, t);
     return;
   }
@@ -126,10 +146,20 @@ function drawShot(kind) {
       // stakes, and the frame belongs to the groove.
       shout: 'HURRY HARD!',
     });
-    if (kind === 'topdown') drawTopDown(g, scene);
-    else drawBroadcast(g, scene);
+    if (kind === 'topdown') { show3D(false); drawTopDown(g, scene); }
+    else {
+      const s3 = show3D(true);
+      s3.render({
+        m: snap.m, stones: snap.stones, grooves: snap.grooves,
+        hero: scene.hero, trail: scene.trail, predicted: scene.predicted,
+        branches: scene.branches, sweeping: true, shout: 'HURRY HARD!',
+        phaseLabel: 'END 8 OF 8 · LAST STONE',
+        hint: 'V — top-down / broadcast camera',
+      }, t);
+    }
     return;
   }
+  show3D(false);
   if (kind === 'price') {
     const scene = sceneFromSnap(snap, {
       ghost: snap.ghostTrail ?? [],
@@ -175,7 +205,7 @@ function drawShot(kind) {
 
 const live = {
   screen: 'menu', // menu | play
-  view: 'broadcast', // broadcast | top
+  view: '3d', // 3d | top | broadcast
   selMode: 0,
   selSkip: 0,
   state: null,
@@ -423,9 +453,40 @@ function liveScene(t) {
 
 function drawLive(t) {
   if (live.screen === 'menu') {
+    show3D(false);
     drawMenuBroadcast(g, MODES, SKIPS, live.selMode, live.selSkip, t);
     return;
   }
+  if (live.view === '3d') {
+    const s3 = show3D(true);
+    const scene = liveScene(t);
+    let hint = 'V — top-down / broadcast camera';
+    if (live.phase === 'aim' || live.phase === 'charging') {
+      hint = live.phase === 'aim'
+        ? 'Aim with the mouse · A/D handle · hold to charge weight · V camera'
+        : 'Release to throw!';
+    } else if (live.phase === 'sliding' && live.hero && live.hero.team === 'red') {
+      hint = live.carveArmed
+        ? 'Hold mouse / SPACE to sweep + carve the gold groove · C disarms carve'
+        : 'Hold mouse / SPACE to sweep · C arms carve';
+    } else if (live.phase === 'cpuWait') {
+      hint = `${live.state.m.skip.name} is calling the shot…`;
+    } else if (live.banner) {
+      hint = `${live.banner.title} — ${live.banner.lines.join(' · ')}`;
+    }
+    s3.render({
+      m: scene.m, stones: scene.stones, grooves: scene.grooves,
+      hero: scene.hero, heroTeam: live.hero ? live.hero.team : 'red',
+      trail: scene.trail, predicted: scene.predicted,
+      branches: scene.branches, sweeping: scene.sweeping,
+      shout: live.sweeping ? 'HURRY HARD!' : '',
+      phaseLabel: `END ${scene.m.end} OF ${scene.m.endsTotal}`,
+      aim: (live.phase === 'aim' || live.phase === 'charging') ? live.aim : null,
+      hint,
+    }, t);
+    return;
+  }
+  show3D(false);
   const scene = liveScene(t);
   if (live.view === 'top') drawTopDown(g, scene);
   else drawBroadcast(g, scene);
@@ -450,7 +511,7 @@ function drawLive(t) {
 // ---------------------------------------------------------------- input
 
 function canvasPos(ev) {
-  const rect = canvas.getBoundingClientRect();
+  const rect = wrap.getBoundingClientRect();
   return {
     x: (ev.clientX - rect.left) * (W / rect.width),
     y: (ev.clientY - rect.top) * (H / rect.height),
@@ -478,10 +539,10 @@ function screenToWorld(px, py) {
 }
 
 function toggleView() {
-  live.view = live.view === 'broadcast' ? 'top' : 'broadcast';
+  live.view = live.view === '3d' ? 'top' : live.view === 'top' ? 'broadcast' : '3d';
 }
 
-canvas.addEventListener('mousemove', (ev) => {
+wrap.addEventListener('mousemove', (ev) => {
   const p = canvasPos(ev);
   live.mouse.x = p.x;
   live.mouse.y = p.y;
@@ -490,7 +551,7 @@ canvas.addEventListener('mousemove', (ev) => {
   }
 });
 
-canvas.addEventListener('mousedown', (ev) => {
+wrap.addEventListener('mousedown', (ev) => {
   const p = canvasPos(ev);
   live.mouse.down = true;
   // Camera switch button (bottom right in both views).

@@ -3,15 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GROOVEWRIGHT — live broadcast curling final: sweep-carve gold grooves that bend later stones, 8 ends, hammer last</title>
+<title>GROOVEWRIGHT — 3D curling final: sweep-carve gold grooves that bend later stones, 8 ends, hammer last</title>
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #060d18; }
-  #wrap { height: 100vh; background: #060d18; }
-  canvas { display: block; width: 1280px; height: 720px; cursor: crosshair; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #c9d9e8;
+    font-family: "Helvetica Neue", Arial, sans-serif; }
+  #wrap { position: fixed; inset: 0; width: 100vw; height: 100vh; background: #c9d9e8; }
+  #sheet { position: absolute; inset: 0; display: block; width: 100%; height: 100%; cursor: crosshair; }
+  #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: none; cursor: crosshair; }
+  #gl canvas { display: block; width: 100%; height: 100%; }
+  .hud { position: absolute; pointer-events: none; color: #fff; z-index: 5; }
+  #hud-score { left: 18px; top: 16px; padding: 12px 18px 11px; border-radius: 10px;
+    background: rgba(10, 28, 52, 0.88); box-shadow: 0 6px 24px rgba(10,28,52,.35);
+    border-left: 5px solid #e8a812; min-width: 252px; }
+  .hud-title { font-size: 15px; font-weight: 900; letter-spacing: .14em; }
+  .hud-title span { color: #ffd34d; }
+  .hud-end { font-size: 12px; font-weight: 800; letter-spacing: .18em; color: #ffd34d; margin-top: 3px; }
+  .hud-line { font-size: 30px; font-weight: 900; line-height: 1.15; margin-top: 2px; white-space: nowrap; }
+  .hud-line .red { color: #ff7a6b; font-size: 19px; letter-spacing: .06em; }
+  .hud-line .blue { color: #7ea2ff; font-size: 19px; letter-spacing: .06em; }
+  .hud-sub { font-size: 12.5px; color: #c7d6e8; margin-top: 2px; }
+  #hud-decision { left: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .dec { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-radius: 10px;
+    background: rgba(10, 28, 52, 0.82); box-shadow: 0 6px 24px rgba(10,28,52,.30); }
+  .dec span { font-size: 19px; font-weight: 900; letter-spacing: .08em; white-space: nowrap; }
+  .dec em { font-style: normal; font-size: 15px; font-weight: 700; color: #dbe7f4; white-space: nowrap; }
+  .dec.leave span { color: #a9c2de; }
+  .dec.sweep { background: rgba(176, 30, 36, 0.94); border: 2px solid #ffd34d; }
+  .dec.sweep em { color: #fff; }
+  #hud-hint { right: 18px; bottom: 16px; padding: 8px 13px; border-radius: 8px;
+    background: rgba(10, 28, 52, 0.72); font-size: 13.5px; font-weight: 600; color: #e6eff8;
+    max-width: 46vw; text-align: right; }
+  #hud-shout { transform: translate(-50%, -130%); padding: 5px 12px; border-radius: 999px;
+    background: #d92b2b; border: 2px solid #fff; font-size: 16px; font-weight: 900;
+    letter-spacing: .06em; white-space: nowrap; box-shadow: 0 4px 16px rgba(10,28,52,.35); }
+  @media (max-width: 820px) {
+    #hud-score { min-width: 0; padding: 9px 13px 8px; }
+    .hud-line { font-size: 22px; } .hud-line .red, .hud-line .blue { font-size: 15px; }
+    .dec span { font-size: 15px; } .dec em { font-size: 12.5px; }
+    #hud-hint { display: none; }
+  }
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="sheet" width="1280" height="720"></canvas></div>
+<div id="wrap">
+  <canvas id="sheet" width="1280" height="720"></canvas>
+  <div id="gl"></div>
+  <div class="hud" id="hud-score" style="display:none"></div>
+  <div class="hud" id="hud-decision" style="display:none"></div>
+  <div class="hud" id="hud-hint" style="display:none"></div>
+  <div class="hud" id="hud-shout" style="display:none"></div>
+</div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
