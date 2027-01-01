@@ -1479,7 +1479,7 @@ export function drawMenuBroadcast(g, modes, skips, selMode, selSkip, t) {
     text(g, skip.style, x + 78, 542, 14,
       'rgba(255,255,255,0.85)', 700, 'center');
   });
-  text(g, 'ENTER throw · hold SPACE sweep/carve · V camera',
+  text(g, 'ENTER throw · P 24 puzzles · hold SPACE sweep/carve · V camera',
     88, 592, 19, '#ffffff', 800);
   drawLiveTag(g, t);
 }

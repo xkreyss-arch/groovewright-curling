@@ -1,4 +1,4 @@
-# Groovewright Curling: Sweep to Carve Gold Grooves That Bend Later Stones · 8 Ends · 16 Stones · 3 CPU Skips · 3 Modes
+# Groovewright Curling: Sweep to Carve Gold Grooves That Bend Later Stones · 8 Ends · 16 Stones · 3 CPU Skips · 3 Modes · 24 Puzzles
 
 [![make.fun bounty](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/c/best-curling-game-20261228-2125)
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/rank.svg)](https://make.fun/c/best-curling-game-20261228-2125)
@@ -38,6 +38,15 @@ skips; beat one to face the next, lose and you are out. The skips call
 different games: **Vera Vane** the takeout artist smashes shot stone,
 **Milo Moss** the draw master draws around guards, **Ada Frost** the
 guard wall walls the house.
+
+## 24 last-stone puzzles
+
+Press `P` in the menu: 24 last-stone puzzles (8 takeouts, 8 draws,
+8 groove rides around a centre guard). Every puzzle is end 8, tied
+5-5, blue lying shot, and you throw the final stone with the normal
+aim/charge/sweep controls. Each carries a solution throw proven by
+`game/src/puzzles.test.js`, which replays all 24 through the real
+physics and asserts the goal — the claim stands only while 24/24 pass.
 
 ## Play
 

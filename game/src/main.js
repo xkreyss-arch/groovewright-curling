@@ -30,6 +30,7 @@ import {
 } from './broadcast.js';
 import { recordedMatch, freshState, ghostOf, branchOutcome } from './sim.js';
 import { createScene3D } from './scene3d.js';
+import { PUZZLES, puzzleSolved } from './puzzles.js';
 
 const canvas = document.getElementById('sheet');
 const wrap = document.getElementById('wrap');
@@ -139,7 +140,7 @@ function sceneFromSnap(snap, extra = {}) {
 // from ghostOf (same release, grooves removed), charges and stones
 // left straight from the match object. No camera-toggle hint is
 // shown in any shot.
-const INVENTORY = '8 ENDS · 16 STONES · 3 CPU SKIPS · 3 MODES';
+const INVENTORY = '8 ENDS · 16 STONES · 3 CPU SKIPS · 3 MODES · 24 PUZZLES';
 
 function drawShot3D(kind, snap, t) {
   const s3 = show3D(true);
@@ -225,6 +226,7 @@ function drawShot(kind) {
     drawMenuBroadcast(g, MODES, SKIPS, 0, 0, t);
     return;
   }
+  if (kind === 'puzzles') { drawPuzzleSelect(); return; }
   const match = recordedMatch(RECORDED);
   const snap = match.shots[kind === 'topdown' ? 'cover' : kind];
   if (!snap) return;
@@ -334,9 +336,13 @@ const live = {
   mouse: { x: W / 2, y: H / 2, down: false },
   keys: new Set(),
   rng: makeRng(987654321),
+  puzzle: null,        // current last-stone puzzle, or null in a match
+  puzzleSel: 0,
+  solved: new Set(JSON.parse(localStorage.getItem('groovewright-solved') || '[]')),
 };
 
 function startMatch() {
+  live.puzzle = null;
   live.state = freshState(MODES[live.selMode], SKIPS[live.selSkip]);
   live.screen = 'play';
   live.phase = 'aim';
@@ -345,6 +351,67 @@ function startMatch() {
   live.trail = [];
   live.ghost = [];
   maybeCpu();
+}
+
+// One last-stone puzzle: end 8, tied 5-5, blue lies shot, red throws
+// the final stone. Same aim/charge/sweep controls as a match; the
+// goal is judged by puzzleSolved on the resting stones.
+function startPuzzle(index) {
+  const puzzle = PUZZLES[index];
+  live.puzzle = puzzle;
+  live.puzzleSel = index;
+  live.state = freshState(MODES[0], SKIPS[0]);
+  const { m } = live.state;
+  m.end = 8; m.endsTotal = 8; m.hammer = 'red';
+  m.score = { red: 5, blue: 5 };
+  m.endScores = [{red:2,blue:0},{red:0,blue:1},{red:1,blue:0},{red:0,blue:2},
+                 {red:2,blue:0},{red:0,blue:1},{red:0,blue:1}];
+  m.thrown = { red: 7, blue: 8 };
+  m.charges = { red: 1, blue: 0 };
+  live.state.stones = puzzle.stones.map((st) => newStone(st.team, st.x, st.y));
+  live.state.grooves = puzzle.grooves.map((gr) => ({ ...gr }));
+  live.state.throwId = 900;
+  live.screen = 'play';
+  live.phase = 'aim';
+  live.banner = null;
+  live.hero = null;
+  live.trail = []; live.ghost = []; live.struck = null;
+  live.branches = null; live.predicted = [];
+}
+
+function drawPuzzleSelect() {
+  show3D(false);
+  g.fillStyle = '#10283f'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#ffd34d';
+  g.font = '900 40px Arial, sans-serif';
+  g.fillText('24 LAST-STONE PUZZLES', 56, 66);
+  g.fillStyle = '#dbe7f4'; g.font = '700 19px Arial, sans-serif';
+  g.fillText('End 8 · tied 5-5 · blue lies shot · you throw the last stone. '
+    + `${live.solved.size}/24 solved`, 56, 98);
+  PUZZLES.forEach((puzzle, i) => {
+    const col = i % 6, row = Math.floor(i / 6);
+    const x = 56 + col * 196, y = 128 + row * 128;
+    const sel = i === live.puzzleSel;
+    g.fillStyle = sel ? '#b01e24' : 'rgba(255,255,255,0.10)';
+    g.beginPath(); g.roundRect(x, y, 182, 112, 12); g.fill();
+    if (sel) { g.strokeStyle = '#ffd34d'; g.lineWidth = 3; g.stroke(); }
+    g.fillStyle = '#ffffff'; g.font = '900 19px Arial, sans-serif';
+    g.fillText(`${puzzle.id}. ${puzzle.name}`, x + 14, y + 34);
+    g.font = '600 13.5px Arial, sans-serif'; g.fillStyle = '#dbe7f4';
+    const words = puzzle.goal.split(' ');
+    let line = '', ly = y + 58;
+    for (const w of words) {
+      if ((line + ' ' + w).length > 24) { g.fillText(line, x + 14, ly); ly += 18; line = w; }
+      else line = line ? line + ' ' + w : w;
+    }
+    if (line) g.fillText(line, x + 14, ly);
+    if (live.solved.has(puzzle.id)) {
+      g.fillStyle = '#7ee2a0'; g.font = '900 17px Arial, sans-serif';
+      g.fillText('SOLVED ✓', x + 14, y + 100);
+    }
+  });
+  g.fillStyle = '#ffffff'; g.font = '800 17px Arial, sans-serif';
+  g.fillText('Arrows choose · ENTER play · ESC menu', 56, H - 26);
 }
 
 function thrower() {
@@ -524,7 +591,19 @@ function update(dt) {
     live.carving = false;
     live.branches = null;
     live.predicted = [];
-    if (!thrower()) endOfEnd();
+    if (live.puzzle) {
+      const ok = puzzleSolved(live.puzzle, stones);
+      if (ok) {
+        live.solved.add(live.puzzle.id);
+        localStorage.setItem('groovewright-solved', JSON.stringify([...live.solved]));
+      }
+      live.phase = 'puzzleDone';
+      live.banner = {
+        title: ok ? `${live.puzzle.name} SOLVED!` : 'NOT YET — BLUE STILL COUNTS',
+        lines: [live.puzzle.goal, 'ENTER — puzzle list · R — retry'],
+        team: ok ? 'red' : 'blue',
+      };
+    } else if (!thrower()) endOfEnd();
     else maybeCpu();
   }
 }
@@ -552,6 +631,7 @@ function liveScene(t) {
 }
 
 function drawLive(t) {
+  if (live.screen === 'puzzles') { drawPuzzleSelect(); return; }
   if (live.screen === 'menu') {
     show3D(false);
     drawMenuBroadcast(g, MODES, SKIPS, live.selMode, live.selSkip, t);
@@ -561,7 +641,9 @@ function drawLive(t) {
     const s3 = show3D(true);
     const scene = liveScene(t);
     let hint = 'V — top-down / broadcast camera';
-    if (live.phase === 'aim' || live.phase === 'charging') {
+    if (live.puzzle && live.phase === 'aim') {
+      hint = `${live.puzzle.name}: ${live.puzzle.goal} · aim, hold to charge`;
+    } else if (live.phase === 'aim' || live.phase === 'charging') {
       hint = live.phase === 'aim'
         ? 'Aim with the mouse · A/D handle · hold to charge weight · V camera'
         : 'Release to throw!';
@@ -580,7 +662,7 @@ function drawLive(t) {
       trail: scene.trail, predicted: scene.predicted,
       branches: scene.branches, sweeping: scene.sweeping,
       shout: live.sweeping ? 'HURRY HARD!' : '',
-      phaseLabel: `END ${scene.m.end} OF ${scene.m.endsTotal}`,
+      phaseLabel: live.puzzle ? `${live.puzzle.name} · LAST STONE` : `END ${scene.m.end} OF ${scene.m.endsTotal}`,
       status: scene.sub,
       banner: live.banner ? live.banner.title : '',
       inventory: INVENTORY,
@@ -666,6 +748,11 @@ wrap.addEventListener('mousedown', (ev) => {
     live.mouse.down = false;
     return;
   }
+  if (live.screen === 'puzzles') {
+    const col = Math.floor((p.x - 56) / 196), row = Math.floor((p.y - 128) / 128);
+    if (col >= 0 && col < 6 && row >= 0 && row < 4) startPuzzle(row * 6 + col);
+    return;
+  }
   if (live.screen === 'menu') {
     startMatch();
     return;
@@ -690,7 +777,17 @@ window.addEventListener('keydown', (ev) => {
   live.keys.add(key);
   if (key === 'v') toggleView();
   if (key === 'c') live.carveArmed = !live.carveArmed;
+  if (live.screen === 'puzzles') {
+    if (key === 'arrowright') live.puzzleSel = Math.min(23, live.puzzleSel + 1);
+    if (key === 'arrowleft') live.puzzleSel = Math.max(0, live.puzzleSel - 1);
+    if (key === 'arrowdown') live.puzzleSel = Math.min(23, live.puzzleSel + 6);
+    if (key === 'arrowup') live.puzzleSel = Math.max(0, live.puzzleSel - 6);
+    if (key === 'enter' || key === ' ') startPuzzle(live.puzzleSel);
+    if (key === 'escape') live.screen = 'menu';
+    return;
+  }
   if (live.screen === 'menu') {
+    if (key === 'p') { live.screen = 'puzzles'; return; }
     if (key >= '1' && key <= '3') live.selMode = Number(key) - 1;
     if (key === 'q') live.selSkip = 0;
     if (key === 'w') live.selSkip = 1;
@@ -701,6 +798,12 @@ window.addEventListener('keydown', (ev) => {
   if (key === 'a') live.spin = -1;
   if (key === 'd') live.spin = 1;
   if (key === 's') live.spin = 0;
+  if (live.puzzle && live.phase === 'puzzleDone') {
+    if (key === 'enter' || key === 'escape') { live.screen = 'puzzles'; live.puzzle = null; }
+    if (key === 'r') startPuzzle(live.puzzleSel);
+    return;
+  }
+  if (key === 'escape' && live.puzzle) { live.screen = 'puzzles'; live.puzzle = null; return; }
   if (key === 'enter' && (live.phase === 'endBreak' || live.phase === 'matchEnd')) {
     nextEnd();
   }
