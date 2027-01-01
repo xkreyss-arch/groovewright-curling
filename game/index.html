@@ -12,16 +12,27 @@
   #gl { position: absolute; inset: 0; width: 100%; height: 100%; display: none; cursor: crosshair; }
   #gl canvas { display: block; width: 100%; height: 100%; }
   .hud { position: absolute; pointer-events: none; color: #fff; z-index: 5; }
-  #hud-score { left: 18px; top: 16px; padding: 12px 18px 11px; border-radius: 10px;
-    background: rgba(10, 28, 52, 0.88); box-shadow: 0 6px 24px rgba(10,28,52,.35);
-    border-left: 5px solid #e8a812; min-width: 252px; }
-  .hud-title { font-size: 15px; font-weight: 900; letter-spacing: .14em; }
+  #hud-score { left: 18px; top: 16px; padding: 10px 16px 9px; border-radius: 10px;
+    background: rgba(10, 28, 52, 0.90); box-shadow: 0 6px 24px rgba(10,28,52,.35);
+    border-left: 5px solid #e8a812; }
+  .hud-top { display: flex; justify-content: space-between; align-items: baseline; gap: 18px; }
+  .hud-title { font-size: 15px; font-weight: 900; letter-spacing: .14em; white-space: nowrap; }
   .hud-title span { color: #ffd34d; }
-  .hud-end { font-size: 12px; font-weight: 800; letter-spacing: .18em; color: #ffd34d; margin-top: 3px; }
-  .hud-line { font-size: 30px; font-weight: 900; line-height: 1.15; margin-top: 2px; white-space: nowrap; }
-  .hud-line .red { color: #ff7a6b; font-size: 19px; letter-spacing: .06em; }
-  .hud-line .blue { color: #7ea2ff; font-size: 19px; letter-spacing: .06em; }
-  .hud-sub { font-size: 12.5px; color: #c7d6e8; margin-top: 2px; }
+  .hud-end { font-size: 11.5px; font-weight: 800; letter-spacing: .14em; color: #ffd34d; white-space: nowrap; }
+  .sb { border-collapse: collapse; margin-top: 5px; font-variant-numeric: tabular-nums; }
+  .sb td { padding: 1px 0; text-align: center; }
+  .sb-head { font-size: 11px; font-weight: 700; color: #8fa9c4; width: 27px; }
+  .sb-head.cur { color: #ffd34d; }
+  .sb-head.tot { width: 40px; color: #c7d6e8; }
+  .sb-team { text-align: left !important; font-size: 17px; font-weight: 900;
+    letter-spacing: .05em; padding-right: 8px !important; white-space: nowrap; }
+  .sb-team.red { color: #ff7a6b; } .sb-team.blue { color: #7ea2ff; }
+  .sb-hammer { font-size: 8.5px; font-weight: 900; letter-spacing: .08em; color: #1a1200;
+    background: #ffd34d; border-radius: 3px; padding: 2px 4px; margin-left: 6px; vertical-align: 3px; }
+  .sb-cell { font-size: 16px; font-weight: 700; color: #e6eff8; width: 27px; }
+  .sb-cell.cur { color: #ffd34d; }
+  .sb-tot { font-size: 21px; font-weight: 900; color: #fff; width: 40px; }
+  .hud-sub { font-size: 12px; color: #c7d6e8; margin-top: 4px; letter-spacing: .04em; }
   #hud-decision { left: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; }
   .dec { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-radius: 10px;
     background: rgba(10, 28, 52, 0.82); box-shadow: 0 6px 24px rgba(10,28,52,.30); }
@@ -37,8 +48,14 @@
     background: #d92b2b; border: 2px solid #fff; font-size: 16px; font-weight: 900;
     letter-spacing: .06em; white-space: nowrap; box-shadow: 0 4px 16px rgba(10,28,52,.35); }
   @media (max-width: 820px) {
-    #hud-score { min-width: 0; padding: 9px 13px 8px; }
-    .hud-line { font-size: 22px; } .hud-line .red, .hud-line .blue { font-size: 15px; }
+    #hud-score { padding: 7px 10px 6px; left: 10px; top: 10px; }
+    .hud-title { font-size: 11px; } .hud-end { font-size: 9px; }
+    .sb-head, .sb-cell { width: 17px; } .sb-head { font-size: 9px; }
+    .sb-team { font-size: 12px; } .sb-cell { font-size: 12px; }
+    .sb-tot { font-size: 15px; width: 26px; } .sb-head.tot { width: 26px; }
+    .sb-hammer { font-size: 7px; padding: 1px 3px; margin-left: 4px; }
+    .hud-sub { font-size: 9.5px; }
+    #hud-shout { font-size: 12px; padding: 3px 9px; }
     .dec span { font-size: 15px; } .dec em { font-size: 12.5px; }
     #hud-hint { display: none; }
   }

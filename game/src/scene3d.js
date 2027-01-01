@@ -21,6 +21,20 @@ export const toWorld = (x, y) => new THREE.Vector3(
   (y - HOUSE.y) * SCALE, 0, (x - HOUSE.x) * SCALE);
 
 const GOLD = { edge: 0xa87408, mid: 0xe8a812, core: 0xffd34d };
+// Carved-channel cross-section: glowing rim crest, dark inner wall,
+// bright gold bed. [offset as fraction of width, height, colour]
+const CHANNEL_HOT = [
+  [-0.60, 0.010, 0xb97e0a], [-0.52, 0.034, 0xffe98a], [-0.45, 0.012, 0x7a4d00],
+  [-0.35, 0.004, 0x3a2400], [-0.20, 0.006, 0xa86a00], [0.00, 0.009, 0xd17d00],
+  [0.20, 0.006, 0xa86a00], [0.35, 0.004, 0x3a2400], [0.45, 0.012, 0x7a4d00],
+  [0.52, 0.034, 0xffe98a], [0.60, 0.010, 0xb97e0a],
+];
+const CHANNEL_COLD = [
+  [-0.60, 0.008, 0x8a6d2e], [-0.52, 0.022, 0xd9bd7a], [-0.45, 0.009, 0x5e4a1e],
+  [-0.35, 0.003, 0x3d2f12], [-0.20, 0.005, 0xa8843c], [0.00, 0.007, 0xc8a24a],
+  [0.20, 0.005, 0xa8843c], [0.35, 0.003, 0x3d2f12], [0.45, 0.009, 0x5e4a1e],
+  [0.52, 0.022, 0xd9bd7a], [0.60, 0.008, 0x8a6d2e],
+];
 
 function canvasTexture(w, h, draw) {
   const cv = document.createElement('canvas');
@@ -63,18 +77,57 @@ function ribbon(points, width, color, opacity, y) {
   return m;
 }
 
+// Groove as a channel carved into the ice: a profiled ribbon whose
+// rim crest catches light, inner walls fall into shadow and the bed
+// glows bright gold — never a flat tan road.
+function channelRibbon(points, width, profile) {
+  if (!points || points.length < 2) return null;
+  const pts = points.map((p) => toWorld(p.x, p.y));
+  const pos = [], col = [], idx = [];
+  const c = new THREE.Color();
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const nx = -dz / len, nz = dx / len;
+    for (const [frac, y, hex] of profile) {
+      pos.push(pts[i].x + nx * frac * width, y, pts[i].z + nz * frac * width);
+      c.setHex(hex); col.push(c.r, c.g, c.b);
+    }
+    if (i > 0) {
+      const q = (i - 1) * profile.length;
+      for (let k = 0; k < profile.length - 1; k++) {
+        idx.push(q + k, q + k + 1, q + k + profile.length,
+                 q + k + 1, q + k + profile.length + 1, q + k + profile.length);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
+    vertexColors: true, roughness: 0.38, metalness: 0.25,
+    emissive: 0x7a4d00, emissiveIntensity: 0.22,
+    polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
+  }));
+  m.receiveShadow = true;
+  return m;
+}
+
 function buildArena(scene) {
   // Apron fills every edge of the frame — no sky, no dark border.
   const apron = new THREE.Mesh(
     new THREE.PlaneGeometry(46, 46),
-    new THREE.MeshStandardMaterial({ color: 0xc4d3e2, roughness: 0.95 }));
+    new THREE.MeshStandardMaterial({ color: 0xaebfd2, roughness: 0.95 }));
   apron.rotation.x = -Math.PI / 2;
   apron.position.set(0, -0.02, -4);
   apron.receiveShadow = true;
   scene.add(apron);
   for (const lx of [-6.4, 6.4]) {
     const strip = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 15.6),
-      new THREE.MeshStandardMaterial({ color: 0xd7e3ee, roughness: 0.6 }));
+      new THREE.MeshStandardMaterial({ color: 0xc2d2e2, roughness: 0.6 }));
     strip.rotation.x = -Math.PI / 2;
     strip.position.set(lx, -0.012, -4.1);
     strip.receiveShadow = true;
@@ -166,61 +219,72 @@ function buildArena(scene) {
   board(8.0, 0, 3.55, 0);
   board(8.0, 0, -11.85, 0);
 
-  // Thin crowd strip: three stepped rows beyond the far board and
-  // behind the house. Instanced bodies + heads, muted winter colours.
+  // Seated crowd: two stepped rows beyond the far board and behind
+  // the house. Instanced torsos + shoulders + heads, dark and soft.
   const crowdAt = [];
   let seed = 41;
   const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   for (let row = 0; row < 2; row++) {
-    for (let z = -11.4; z < 3.3; z += 0.52) {
-      if (rnd() < 0.16) continue;
-      crowdAt.push({ x: 4.85 + row * 0.6, y: 0.5 + row * 0.4, z: z + rnd() * 0.16 });
+    for (let z = -11.4; z < 3.3; z += 0.60) {
+      if (rnd() < 0.22) continue;
+      crowdAt.push({ x: 4.90 + row * 0.62, y: 0.40 + row * 0.38, z: z + rnd() * 0.20, s: 0.9 + rnd() * 0.18 });
     }
-    for (let x = -3.6; x < 3.7; x += 0.52) {
-      if (rnd() < 0.16) continue;
-      crowdAt.push({ x: x + rnd() * 0.16, y: 0.5 + row * 0.4, z: 4.45 + row * 0.6 });
+    for (let x = -3.6; x < 3.7; x += 0.60) {
+      if (rnd() < 0.22) continue;
+      crowdAt.push({ x: x + rnd() * 0.20, y: 0.40 + row * 0.38, z: 4.50 + row * 0.62, s: 0.9 + rnd() * 0.18 });
     }
   }
-  const tierMat = new THREE.MeshStandardMaterial({ color: 0x9fb4c8, roughness: 0.9 });
+  const tierMat = new THREE.MeshStandardMaterial({ color: 0x54687e, roughness: 0.95 });
   for (let row = 0; row < 2; row++) {
-    const tier = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.42 + row * 0.42, 15.4), tierMat);
-    tier.position.set(4.85 + row * 0.6, (0.42 + row * 0.42) / 2, -4.1);
+    const tier = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.40 + row * 0.38, 15.4), tierMat);
+    tier.position.set(4.90 + row * 0.62, (0.40 + row * 0.38) / 2, -4.1);
     scene.add(tier);
-    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.42 + row * 0.42, 0.6), tierMat);
-    tier2.position.set(0, (0.42 + row * 0.42) / 2, 4.45 + row * 0.6);
+    const tier2 = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.40 + row * 0.38, 0.62), tierMat);
+    tier2.position.set(0, (0.40 + row * 0.38) / 2, 4.50 + row * 0.62);
     scene.add(tier2);
   }
-  const bodyGeo = new THREE.CylinderGeometry(0.105, 0.14, 0.44, 8);
-  const headGeo = new THREE.SphereGeometry(0.085, 10, 8);
-  const bodies = new THREE.InstancedMesh(bodyGeo,
-    new THREE.MeshStandardMaterial({ roughness: 0.9 }), crowdAt.length);
-  const heads = new THREE.InstancedMesh(headGeo,
-    new THREE.MeshStandardMaterial({ roughness: 0.8 }), crowdAt.length);
-  const palette = [0x71808f, 0x8a5a5a, 0x55708f, 0x7d8a6b, 0x9a8a6e, 0x5d5d68, 0xa87a84, 0x46657a];
-  const skins = [0xe8b88a, 0xc98e5f, 0xf2c491, 0x9a6b42];
+  // Seated spectators: short wide torsos, a shoulder mass, small heads,
+  // dark desaturated winter colours — a soft dark band, never pins.
+  const bodyGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.30, 9);
+  const shoulderGeo = new THREE.SphereGeometry(0.155, 10, 8);
+  const headGeo = new THREE.SphereGeometry(0.068, 10, 8);
+  const crowdMat = () => new THREE.MeshStandardMaterial({ color: 0x8e99a6, roughness: 0.95 });
+  const bodies = new THREE.InstancedMesh(bodyGeo, crowdMat(), crowdAt.length);
+  const shoulders = new THREE.InstancedMesh(shoulderGeo, crowdMat(), crowdAt.length);
+  const heads = new THREE.InstancedMesh(headGeo, crowdMat(), crowdAt.length);
+  const palette = [0x2e3a4a, 0x4a3038, 0x33455c, 0x3d4436, 0x54483a, 0x2c2c34, 0x5c3f46, 0x2f4550, 0x40382e, 0x36424e];
+  const skins = [0xb98a64, 0x9a6b4a, 0xc49a72, 0x7d5638];
   const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
   const col = new THREE.Color();
   crowdAt.forEach((p, i) => {
-    m4.makeTranslation(p.x, p.y + 0.22, p.z);
+    const body = palette[(i * 7) % palette.length];
+    m4.compose(new THREE.Vector3(p.x, p.y + 0.17 * p.s, p.z), q,
+      new THREE.Vector3(p.s, p.s, p.s));
     bodies.setMatrixAt(i, m4);
-    bodies.setColorAt(i, col.setHex(palette[i % palette.length]));
-    m4.makeTranslation(p.x, p.y + 0.55, p.z);
+    bodies.setColorAt(i, col.setHex(body));
+    m4.compose(new THREE.Vector3(p.x, p.y + 0.34 * p.s, p.z), q,
+      new THREE.Vector3(p.s * 1.15, p.s * 0.62, p.s * 0.9));
+    shoulders.setMatrixAt(i, m4);
+    shoulders.setColorAt(i, col.setHex(body).multiplyScalar(1.12));
+    m4.compose(new THREE.Vector3(p.x, p.y + 0.50 * p.s, p.z), q,
+      new THREE.Vector3(p.s, p.s, p.s));
     heads.setMatrixAt(i, m4);
     heads.setColorAt(i, col.setHex(skins[i % skins.length]));
   });
-  scene.add(bodies, heads);
+  scene.add(bodies, shoulders, heads);
 
   // Arena walls: pale panels with a light strip, closing the frame.
   const wallTex = canvasTexture(1024, 256, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#d9e5f0'); grad.addColorStop(1, '#b7c9da');
+    grad.addColorStop(0, '#a9bccd'); grad.addColorStop(1, '#8499ae');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
     ctx.fillRect(0, 26, w, 12);
     ctx.fillStyle = 'rgba(20,51,94,0.16)';
     for (let x = 0; x < w; x += 128) ctx.fillRect(x, 0, 3, h);
     ctx.font = '900 44px Arial, sans-serif';
-    ctx.fillStyle = 'rgba(20,51,94,0.30)';
+    ctx.fillStyle = 'rgba(20,51,94,0.20)';
     ctx.fillText('GROOVEWRIGHT FINAL', 40, 120);
   });
   const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: 0.95 });
@@ -243,8 +307,8 @@ export function createScene3D(container, hud) {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xd4e2ee);
-  scene.fog = new THREE.Fog(0xd4e2ee, 26, 46);
+  scene.background = new THREE.Color(0xb9c9da);
+  scene.fog = new THREE.Fog(0xb9c9da, 26, 46);
 
   const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 80);
 
@@ -310,8 +374,8 @@ export function createScene3D(container, hud) {
   let trailGroup = null;
   let predictedLine = null;
   let hudKey = '';
-  const camTarget = new THREE.Vector3(0.5, 0, -2.75);
-  const camPos = new THREE.Vector3(-5.7, 6.6, -8.4);
+  const camTarget = new THREE.Vector3(0.42, 0, -2.78);
+  const camPos = new THREE.Vector3(-3.7, 4.75, -6.9);
 
   function rebuildGrooves(grooves, heroTeam) {
     const keyStr = grooves.length + ':' + (grooves[grooves.length - 1]?.x ?? 0).toFixed(0);
@@ -329,15 +393,12 @@ export function createScene3D(container, hud) {
         .filter((_, i) => i % 2 === 0 || i === pts.length - 1);
       const hot = team === heroTeam;
       const w = GROOVE_RADIUS * 2 * SCALE;
-      const layers = [
-        [w, GOLD.edge, hot ? 0.62 : 0.4, 0.004],
-        [w * 0.72, GOLD.mid, hot ? 0.88 : 0.6, 0.007],
-        [w * 0.40, GOLD.core, hot ? 0.96 : 0.72, 0.010],
-      ];
-      for (const [width, color, opacity, y] of layers) {
-        const r = ribbon(sorted, width, color, opacity, y);
-        if (r) grooveGroup.add(r);
-      }
+      const melt = ribbon(sorted, w * 1.50, 0x5e4006, hot ? 0.38 : 0.20, 0.0025);
+      if (melt) grooveGroup.add(melt);
+      const channel = channelRibbon(sorted, w, hot ? CHANNEL_HOT : CHANNEL_COLD);
+      if (channel) grooveGroup.add(channel);
+      const spine = ribbon(sorted, w * 0.10, 0xffe98a, hot ? 0.20 : 0.12, 0.013);
+      if (spine) grooveGroup.add(spine);
     }
     scene.add(grooveGroup);
   }
@@ -347,8 +408,8 @@ export function createScene3D(container, hud) {
     trailGroup = new THREE.Group();
     if (trail && trail.length > 1) {
       const pts = trail.filter((_, i) => i % 2 === 0 || i === trail.length - 1);
-      const spray = ribbon(pts, 0.85, 0xffffff, 0.38, 0.012);
-      const core = ribbon(pts, 0.42, 0xffe9a8, 0.60, 0.014);
+      const spray = ribbon(pts, 0.58, 0xffffff, 0.20, 0.012);
+      const core = ribbon(pts, 0.30, 0xffe9a8, 0.30, 0.014);
       if (spray) trailGroup.add(spray);
       if (core) trailGroup.add(core);
     }
@@ -419,23 +480,30 @@ export function createScene3D(container, hud) {
     active.sweepers.forEach(({ p, broom }, i) => {
       p.mesh.visible = true; broom.visible = true;
       const side = i === 0 ? -1 : 1;
-      const ahead = i === 0 ? 0.52 : 0.80;
-      const x = heroPos.x + side * 0.62;
-      const z = heroPos.z + ahead;
+      // One sweeper EACH side of the moving stone, a clear gap between
+      // stone, bodies and brooms: centres 0.82m out (stone radius
+      // 0.29m), level with the stone's front, turned in toward it.
+      const x = heroPos.x + side * 0.88;
+      const z = heroPos.z + (side > 0 ? 0.48 : 0.16);
       p.mesh.position.set(x, 0, z);
-      p.mesh.rotation.y = side * -0.10;
-      broom.position.set(x, 0, z);
-      broom.rotation.y = side * 0.30; // pads angled in toward the stone
+      p.mesh.rotation.y = side * -0.20;
+      // Broom angled in so its pad lands on the ice just ahead of the
+      // stone (pad centre ~0.38m to the side, ~0.55m ahead), shaft
+      // running back to the sweeper's hands. No overlap with the stone.
+      const bx = heroPos.x + side * (side > 0 ? 0.76 : 0.84);
+      const bz = heroPos.z + (side > 0 ? -0.16 : -0.02);
+      broom.position.set(bx, 0, bz);
+      broom.rotation.y = side * -0.38;
       p.pose(t, broom, i * 1.0, state.sweeping === false ? 0.35 : 1);
-      broom.position.x = x + Math.sin(((t + i) / 2) * Math.PI * 2) * 0.055;
+      broom.position.x = bx + Math.sin(((t + i) / 2) * Math.PI * 2) * 0.045;
     });
     // Skip behind the house, pointing down the sheet, shouting.
     active.skip.mesh.visible = true;
-    active.skip.mesh.position.set(1.95, 0, 1.55);
+    active.skip.mesh.position.set(1.80, 0, 1.00);
     active.skip.mesh.rotation.y = Math.PI - 0.25;
     active.skip.stand(t, 'skip');
     active.skipBroom.visible = true;
-    placeUprightBroom(active.skipBroom, 1.35, 1.95, Math.PI);
+    placeUprightBroom(active.skipBroom, 1.22, 1.48, Math.PI);
     // Opponents at the far boards, watching the stone come in.
     idle.sweepers.forEach(({ p, broom }) => { p.mesh.visible = false; broom.visible = false; });
     idle.skip.mesh.visible = false;
@@ -452,9 +520,11 @@ export function createScene3D(container, hud) {
 
     // Camera: high three-quarter, whole groove and house in frame,
     // easing with the stone in live play.
-    const wantZ = hero ? Math.max(-3.6, Math.min(-2.2, heroPos.z * 0.45 - 0.6)) : -2.9;
+    const wantZ = hero ? Math.max(-3.5, Math.min(-2.4, heroPos.z * 0.40 - 0.50)) : -2.8;
     camTarget.z += (wantZ - camTarget.z) * 0.04;
-    camPos.set(-4.9, 6.1, camTarget.z - 5.6);
+    // ~1.3x closer than step2 (offset scaled by 0.77): house, stones,
+    // groove and players fill the frame, groove + house stay whole.
+    camPos.set(camTarget.x - 2.98, 4.70, camTarget.z - 5.18);
     camera.position.copy(camPos);
     camera.lookAt(camTarget.x, 0, camTarget.z);
 
@@ -467,16 +537,29 @@ export function createScene3D(container, hud) {
     const { m } = state;
     const branches = state.branches;
     const keyStr = [m.score.red, m.score.blue, m.end, m.hammer,
-      m.thrown.red, m.thrown.blue, branches?.leave, branches?.sweep,
+      m.thrown.red, m.thrown.blue, m.endScores?.length, branches?.leave, branches?.sweep,
       state.phaseLabel, state.hint, state.shout].join('|');
     if (keyStr !== hudKey) {
       hudKey = keyStr;
+      const cell = (team, e) => {
+        const played = m.endScores && m.endScores[e];
+        const cur = e === m.end - 1 && !played ? ' cur' : '';
+        return `<td class="sb-cell${cur}">${played ? played[team] : '·'}</td>`;
+      };
+      const row = (team, name) =>
+        `<tr><td class="sb-team ${team === 'red' ? 'red' : 'blue'}">${name}` +
+        `${m.hammer === team ? '<span class="sb-hammer">HAMMER</span>' : ''}</td>` +
+        Array.from({ length: m.endsTotal }, (_, e) => cell(team, e)).join('') +
+        `<td class="sb-tot">${m.score[team]}</td></tr>`;
       hud.score.innerHTML =
-        `<div class="hud-title">GROOVEWRIGHT <span>FINAL</span></div>` +
-        `<div class="hud-end">${state.phaseLabel || `END ${m.end} OF ${m.endsTotal}`}</div>` +
-        `<div class="hud-line"><b class="red">EMBER</b> ${m.score.red} — ${m.score.blue} <b class="blue">FJORD</b></div>` +
-        `<div class="hud-sub">hammer ${m.hammer === 'red' ? 'EMBER' : 'FJORD'} · stones left ` +
-        `${8 - m.thrown.red}–${8 - m.thrown.blue}</div>`;
+        `<div class="hud-top"><span class="hud-title">GROOVEWRIGHT <span>FINAL</span></span>` +
+        `<span class="hud-end">${state.phaseLabel || `END ${m.end} OF ${m.endsTotal}`}</span></div>` +
+        `<table class="sb"><tr><td></td>` +
+        Array.from({ length: m.endsTotal }, (_, e) =>
+          `<td class="sb-head${e === m.end - 1 ? ' cur' : ''}">${e + 1}</td>`).join('') +
+        `<td class="sb-head tot">TOT</td></tr>` +
+        row('red', 'EMBER') + row('blue', 'FJORD') + `</table>` +
+        `<div class="hud-sub">stones left EMBER ${8 - m.thrown.red} · FJORD ${8 - m.thrown.blue}</div>`;
       if (branches) {
         hud.decision.style.display = '';
         hud.decision.innerHTML =
@@ -490,7 +573,7 @@ export function createScene3D(container, hud) {
       hud.shout.style.display = state.shout ? '' : 'none';
     }
     if (state.shout) {
-      const v = new THREE.Vector3(1.95, 1.95, 1.55).project(camera);
+      const v = new THREE.Vector3(1.80, 1.66, 1.00).project(camera);
       const w = container.clientWidth, h = container.clientHeight;
       hud.shout.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
       hud.shout.style.top = `${(-v.y * 0.5 + 0.5) * h}px`;
