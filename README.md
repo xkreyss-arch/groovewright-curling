@@ -62,6 +62,9 @@ Tests: `node --test game/src/groove.test.js` — proves charges run out
 and refill, a groove bends the carving team's own next stone (and the
 opponent's) against a no-groove control throw, take-out weight drives
 shot stone out, and the three skips call measurably different games.
+`node --test game/src/hud-overlap.test.js` loads all four screenshot
+states in headless Chromium and proves no label or HUD box overlaps
+another in any of them.
 
 Screenshot states (`?shot=cover|topdown|price|takeout|end|menu`) come from one
 recorded match simulated through the real physics (`game/src/sim.js`):

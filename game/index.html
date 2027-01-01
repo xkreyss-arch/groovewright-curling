@@ -68,6 +68,13 @@
     font-size: 13.5px; font-weight: 900; letter-spacing: .05em; white-space: nowrap;
     box-shadow: 0 4px 14px rgba(10,28,52,.35); }
   #hud-groove-tag { background: #ffd34d; color: #3a2400; border: 2px solid #fff; }
+  /* Cover only: the groove label sits beside the groove, large
+     enough to read at 768x432 (19px here = 11.4px there), two
+     lines so it fits the empty ice without covering a stone,
+     a player, or another label. */
+  #hud-groove-tag.groove-tag-large { font-size: 19px; line-height: 1.18;
+    padding: 8px 14px; border-radius: 9px; text-align: center;
+    white-space: pre-line; }
   #hud-ghost-tag { background: #d92b2b; color: #fff; border: 2px solid #fff; }
   #hud-inventory { right: 18px; bottom: 82px; padding: 8px 14px; border-radius: 8px;
     background: rgba(10, 28, 52, 0.88); font-size: 14px; font-weight: 900;

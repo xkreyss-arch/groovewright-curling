@@ -1037,6 +1037,7 @@ export function createScene3D(container, hud) {
       if (hud.grooveTag) {
         hud.grooveTag.textContent = state.grooveTag || '';
         hud.grooveTag.style.display = state.grooveTag ? '' : 'none';
+        hud.grooveTag.classList.toggle('groove-tag-large', !!state.grooveTagLarge);
       }
       if (hud.ghostTag) {
         hud.ghostTag.textContent = state.ghostTag || '';

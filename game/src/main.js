@@ -170,9 +170,15 @@ function drawShot3D(kind, snap, t) {
       shout: kind === 'cover' ? 'HURRY HARD!' : '',
       phaseLabel: 'END 8 OF 8 · LAST STONE',
       status: `TIED ${m.score.red}–${m.score.blue} · FJORD LIES SHOT · EMBER HAMMER, LAST STONE`,
-      grooveTag: 'SWEPT GROOVE BENDS EVERY LATER STONE',
+      grooveTag: kind === 'cover'
+        ? 'SWEPT GROOVE BENDS\nEVERY LATER STONE'
+        : 'SWEPT GROOVE BENDS EVERY LATER STONE',
       grooveTagAt: tagAt,
-      grooveTagOffset: kind === 'cover' ? [72, 110] : [40, 118],
+      grooveTagLarge: kind === 'cover',
+      // Cover: up beside the groove, on the empty ice past its bend
+      // — clear of the bottom control bar it used to hide behind,
+      // of every stone and player, and of the other labels.
+      grooveTagOffset: kind === 'cover' ? [442, -66] : [40, 118],
       ghostTag: 'NO GROOVE: MISSES',
       ghostTagOffset: kind === 'cover' ? [-190, -96] : [-350, -96],
       minimap: kind === 'cover',
@@ -833,9 +839,29 @@ window.addEventListener('keyup', (ev) => {
 
 // ----------------------------------------------------------------- boot
 
-const shot = new URLSearchParams(location.search).get('shot');
+const params = new URLSearchParams(location.search);
+const shot = params.get('shot');
 if (shot) {
   drawShot(shot);
+  // Test hook (?shot=cover&hudrects=1): publish the on-screen box of
+  // every visible HUD element so hud-overlap.test.js can prove no
+  // label or HUD box overlaps another in any screenshot. Inert
+  // without the parameter; nothing in play or in a shot reads it.
+  if (params.has('hudrects')) {
+    const boxes = [...document.querySelectorAll('.hud')]
+      .filter((el) => getComputedStyle(el).display !== 'none')
+      .map((el) => {
+        const r = el.getBoundingClientRect();
+        return { id: el.id, left: r.left, top: r.top, right: r.right,
+          bottom: r.bottom, width: r.width, height: r.height,
+          fontSize: parseFloat(getComputedStyle(el).fontSize) };
+      })
+      .filter((b) => b.width > 0 && b.height > 0);
+    const pre = document.createElement('pre');
+    pre.id = 'hud-rects';
+    pre.textContent = JSON.stringify({ innerWidth, innerHeight, boxes });
+    document.body.appendChild(pre);
+  }
 } else {
   let last = performance.now();
   const frame = (now) => {
