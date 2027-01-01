@@ -120,7 +120,9 @@ export function throwStone(state, call, opts = {}) {
       carveGroove(grooves, stone, id);
     }
     if (ticks % 3 === 0) trail.push({ x: stone.x, y: stone.y });
-    if (opts.freezeOnStrike && struckStone && struckTrail.length >= 30) {
+    // Freeze mid-collision: a few ticks after contact the struck
+    // stone is still flying fast and the shooter is right behind it.
+    if (opts.freezeOnStrike && struckStone && struckTrail.length >= 7) {
       frozen = true;
       break;
     }

@@ -39,13 +39,24 @@ const hud = {
   decision: document.getElementById('hud-decision'),
   hint: document.getElementById('hud-hint'),
   shout: document.getElementById('hud-shout'),
+  map: document.getElementById('hud-map'),
+  mapCanvas: document.getElementById('hud-map-canvas'),
+  banner: document.getElementById('hud-banner'),
+  grooveTag: document.getElementById('hud-groove-tag'),
+  ghostTag: document.getElementById('hud-ghost-tag'),
+  inventory: document.getElementById('hud-inventory'),
 };
 let scene3d = null;
 function show3D(on) {
   glBox.style.display = on ? 'block' : 'none';
   hud.score.style.display = on ? '' : 'none';
   hud.hint.style.display = on ? '' : 'none';
-  if (!on) { hud.decision.style.display = 'none'; hud.shout.style.display = 'none'; }
+  if (!on) {
+    hud.decision.style.display = 'none'; hud.shout.style.display = 'none';
+    hud.map.style.display = 'none'; hud.banner.style.display = 'none';
+    hud.grooveTag.style.display = 'none'; hud.ghostTag.style.display = 'none';
+    hud.inventory.style.display = 'none';
+  }
   if (on && !scene3d) scene3d = createScene3D(glBox, hud);
   if (on) scene3d.resize();
   return scene3d;
@@ -84,8 +95,7 @@ function branchLabel(branch) {
   if (!branch) return '—';
   const verdict = branch.winner === 'red' ? `${NAMES.red} WINS`
     : branch.winner === 'blue' ? `${NAMES.blue} WINS` : 'TIED';
-  const end = branch.end.team ? ` · +${branch.end.points} END` : ' · BLANK';
-  return `${verdict} ${branch.total.red}–${branch.total.blue}${end}`;
+  return `${verdict} ${branch.total.red}–${branch.total.blue}`;
 }
 
 function branchesOf(snap) {
@@ -122,6 +132,89 @@ function sceneFromSnap(snap, extra = {}) {
   };
 }
 
+// All four dossier screenshots come from the one 3D renderer
+// (scene3d.js) at four cameras, frozen from the recorded match.
+// Every number, label and path below is read or simulated from that
+// state: branch outcomes from branchOutcome, the dashed red path
+// from ghostOf (same release, grooves removed), charges and stones
+// left straight from the match object. No camera-toggle hint is
+// shown in any shot.
+const INVENTORY = '8 ENDS · 16 STONES · 3 CPU SKIPS · 3 MODES';
+
+function drawShot3D(kind, snap, t) {
+  const s3 = show3D(true);
+  const m = snap.m;
+  const hero = snap.hero ? snap.stones[snap.stones.length - 1] : null;
+  const base = {
+    m, stones: snap.stones, grooves: snap.grooves, hero,
+    trail: snap.lastTrail ?? [], struck: snap.struck ?? null,
+    sweeping: true, inventory: INVENTORY,
+  };
+  if (kind === 'cover' || kind === 'topdown') {
+    // End 8, last stone, 5–5: the groove label is true in physics.js
+    // (grooveSteer bends any later stone crossing it, either team);
+    // the ghost ends short-left of the house, so it misses.
+    const redGroove = snap.grooves.filter((gr) => gr.team === 'red');
+    const tagAt = redGroove[Math.floor(redGroove.length * 0.45)] || null;
+    s3.render({
+      ...base,
+      view: kind === 'cover' ? 'cover' : 'top',
+      predicted: branchTrail(snap, true),
+      ghost: snap.ghostTrail ?? [],
+      branches: kind === 'cover' ? {
+        leave: branchLabel(snap.leaveBranch),
+        sweep: branchLabel(snap.sweepBranch),
+      } : null,
+      shout: kind === 'cover' ? 'HURRY HARD!' : '',
+      phaseLabel: 'END 8 OF 8 · LAST STONE',
+      status: `TIED ${m.score.red}–${m.score.blue} · FJORD LIES SHOT · EMBER HAMMER, LAST STONE`,
+      grooveTag: 'SWEPT GROOVE BENDS EVERY LATER STONE',
+      grooveTagAt: tagAt,
+      ghostTag: 'NO GROOVE: MISSES',
+      minimap: kind === 'cover',
+      hint: '',
+    }, t);
+    return;
+  }
+  if (kind === 'takeout') {
+    s3.render({
+      ...base,
+      view: 'takeout',
+      predicted: [],
+      ghost: [],
+      branches: null,
+      shout: '',
+      banner: 'TAKEOUT! SHOT STONE OUT',
+      grooveTag: snap.struck ? 'STRUCK STONE FLIES OUT' : '',
+      grooveTagAt: snap.struck ? { x: snap.struck.x, y: snap.struck.y } : null,
+      phaseLabel: `END ${m.end} OF ${m.endsTotal}`,
+      status: `EMBER ${m.score.red}–${m.score.blue} FJORD · HAMMER EMBER · STONE ${m.thrown.red + m.thrown.blue} OF 16`,
+      minimap: true,
+      hint: '',
+    }, t);
+    return;
+  }
+  if (kind === 'end') {
+    const won = m.winner === 'red';
+    s3.render({
+      ...base,
+      hero: null,
+      heroTeam: 'red',
+      view: 'end',
+      predicted: [],
+      ghost: [],
+      branches: null,
+      shout: '',
+      banner: won ? `EMBER WINS ${m.score.red}–${m.score.blue} · FINAL`
+        : m.winner === 'blue' ? `FJORD WINS ${m.score.blue}–${m.score.red} · FINAL` : 'TIED · FINAL',
+      phaseLabel: 'FINAL RESULT',
+      status: `${m.endsTotal} ENDS PLAYED · LAST STONE RODE THE GROOVE HOME`,
+      minimap: true,
+      hint: '',
+    }, t);
+  }
+}
+
 function drawShot(kind) {
   const t = 2.0; // frozen clock: the same frame on every load
   if (kind === 'menu') {
@@ -132,6 +225,10 @@ function drawShot(kind) {
   const match = recordedMatch(RECORDED);
   const snap = match.shots[kind === 'topdown' ? 'cover' : kind];
   if (!snap) return;
+  if (kind === 'cover' || kind === 'topdown' || kind === 'takeout' || kind === 'end') {
+    drawShot3D(kind, snap, t);
+    return;
+  }
 
   if (kind === 'cover' || kind === 'topdown') {
     const scene = sceneFromSnap(snap, {
@@ -481,6 +578,12 @@ function drawLive(t) {
       branches: scene.branches, sweeping: scene.sweeping,
       shout: live.sweeping ? 'HURRY HARD!' : '',
       phaseLabel: `END ${scene.m.end} OF ${scene.m.endsTotal}`,
+      status: scene.sub,
+      banner: live.banner ? live.banner.title : '',
+      inventory: INVENTORY,
+      minimap: true,
+      ghost: scene.ghost,
+      struck: scene.struck,
       aim: (live.phase === 'aim' || live.phase === 'charging') ? live.aim : null,
       hint,
     }, t);

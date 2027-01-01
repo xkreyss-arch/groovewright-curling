@@ -21,19 +21,21 @@ export const toWorld = (x, y) => new THREE.Vector3(
   (y - HOUSE.y) * SCALE, 0, (x - HOUSE.x) * SCALE);
 
 const GOLD = { edge: 0xa87408, mid: 0xe8a812, core: 0xffd34d };
-// Carved-channel cross-section: glowing rim crest, dark inner wall,
-// bright gold bed. [offset as fraction of width, height, colour]
+// Carved-channel cross-section: a trench cut in ICE — pale blue-white
+// shattered walls, a shadowed ice floor, and gold LIGHT running in
+// the bed and along the rim crest. Never a tan wooden track.
+// [offset as fraction of width, height, colour]
 const CHANNEL_HOT = [
-  [-0.60, 0.010, 0xb97e0a], [-0.52, 0.034, 0xffe98a], [-0.45, 0.012, 0x7a4d00],
-  [-0.35, 0.004, 0x3a2400], [-0.20, 0.006, 0xa86a00], [0.00, 0.009, 0xd17d00],
-  [0.20, 0.006, 0xa86a00], [0.35, 0.004, 0x3a2400], [0.45, 0.012, 0x7a4d00],
-  [0.52, 0.034, 0xffe98a], [0.60, 0.010, 0xb97e0a],
+  [-0.60, 0.010, 0xe8f2f9], [-0.52, 0.036, 0xffe98a], [-0.45, 0.014, 0xa9cade],
+  [-0.35, 0.004, 0x6d97b8], [-0.20, 0.006, 0xb9d4e8], [-0.07, 0.009, 0xffc21f],
+  [0.07, 0.009, 0xffc21f], [0.20, 0.006, 0xb9d4e8], [0.35, 0.004, 0x6d97b8],
+  [0.45, 0.014, 0xa9cade], [0.52, 0.036, 0xffe98a], [0.60, 0.010, 0xe8f2f9],
 ];
 const CHANNEL_COLD = [
-  [-0.60, 0.008, 0x8a6d2e], [-0.52, 0.022, 0xd9bd7a], [-0.45, 0.009, 0x5e4a1e],
-  [-0.35, 0.003, 0x3d2f12], [-0.20, 0.005, 0xa8843c], [0.00, 0.007, 0xc8a24a],
-  [0.20, 0.005, 0xa8843c], [0.35, 0.003, 0x3d2f12], [0.45, 0.009, 0x5e4a1e],
-  [0.52, 0.022, 0xd9bd7a], [0.60, 0.008, 0x8a6d2e],
+  [-0.60, 0.008, 0xd4e4f0], [-0.52, 0.024, 0xe8d9a8], [-0.45, 0.010, 0xa8c4da],
+  [-0.35, 0.003, 0x6d8ca8], [-0.20, 0.005, 0xbfae7e], [0.00, 0.008, 0xd9b95c],
+  [0.20, 0.005, 0xbfae7e], [0.35, 0.003, 0x6d8ca8], [0.45, 0.010, 0xa8c4da],
+  [0.52, 0.024, 0xe8d9a8], [0.60, 0.008, 0xd4e4f0],
 ];
 
 function canvasTexture(w, h, draw) {
@@ -77,6 +79,62 @@ function ribbon(points, width, color, opacity, y) {
   return m;
 }
 
+// Thick dashed ribbon on the ice: the no-groove ghost path, drawn
+// segment by segment so the dashes stay fat at thumbnail size (a
+// 1px LineDashedMaterial vanishes when the sheet is shrunk).
+function dashedRibbon(points, width, color, y) {
+  if (!points || points.length < 2) return null;
+  const group = new THREE.Group();
+  let run = [points[0]];
+  let acc = 0;
+  let drawing = true;
+  const flush = () => {
+    if (drawing && run.length > 1) {
+      const seg = ribbon(run, width, color, 0.95, y);
+      if (seg) group.add(seg);
+    }
+  };
+  for (let i = 1; i < points.length; i++) {
+    acc += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
+    run.push(points[i]);
+    if (acc >= (drawing ? 34 : 24)) {
+      flush();
+      run = [points[i]];
+      acc = 0;
+      drawing = !drawing;
+    }
+  }
+  flush();
+  // Red X where the ghost stone stops: the miss, marked on the ice.
+  const end = points[points.length - 1];
+  for (const a of [Math.PI / 4, -Math.PI / 4]) {
+    const dx = Math.cos(a) * 30, dy = Math.sin(a) * 30;
+    const bar = ribbon(
+      [{ x: end.x - dx, y: end.y - dy }, { x: end.x + dx, y: end.y + dy }],
+      0.055, color, 0.95, y + 0.002);
+    if (bar) group.add(bar);
+  }
+  return group;
+}
+
+// Deterministic ice spray: white chips kicked up behind a sliding
+// stone and under the brush pads. Seeded, so two renders match.
+function sprayAt(x, y, count, spread, seed) {
+  const pos = [];
+  let s = seed >>> 0 || 1;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < count; i++) {
+    const p = toWorld(x + (rnd() - 0.5) * spread, y + (rnd() - 0.5) * spread);
+    pos.push(p.x, 0.02 + rnd() * 0.16, p.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({
+    color: 0xffffff, size: 0.045, transparent: true, opacity: 0.95,
+    depthWrite: false,
+  }));
+}
+
 // Groove as a channel carved into the ice: a profiled ribbon whose
 // rim crest catches light, inner walls fall into shadow and the bed
 // glows bright gold — never a flat tan road.
@@ -108,8 +166,8 @@ function channelRibbon(points, width, profile) {
   g.setIndex(idx);
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.38, metalness: 0.25,
-    emissive: 0x7a4d00, emissiveIntensity: 0.22,
+    vertexColors: true, roughness: 0.30, metalness: 0.10,
+    emissive: 0x8a5c00, emissiveIntensity: 0.16,
     polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
   }));
   m.receiveShadow = true;
@@ -373,6 +431,8 @@ export function createScene3D(container, hud) {
   let grooveKey = '';
   let trailGroup = null;
   let predictedLine = null;
+  let ghostGroup = null;
+  let fxGroup = null;
   let hudKey = '';
   const camTarget = new THREE.Vector3(0.42, 0, -2.78);
   const camPos = new THREE.Vector3(-3.7, 4.75, -6.9);
@@ -393,7 +453,8 @@ export function createScene3D(container, hud) {
         .filter((_, i) => i % 2 === 0 || i === pts.length - 1);
       const hot = team === heroTeam;
       const w = GROOVE_RADIUS * 2 * SCALE;
-      const melt = ribbon(sorted, w * 1.50, 0x5e4006, hot ? 0.38 : 0.20, 0.0025);
+      // Shattered-ice halo around the cut: pale frost, not brown melt.
+      const melt = ribbon(sorted, w * 1.55, 0xbdd8ec, hot ? 0.55 : 0.35, 0.0025);
       if (melt) grooveGroup.add(melt);
       const channel = channelRibbon(sorted, w, hot ? CHANNEL_HOT : CHANNEL_COLD);
       if (channel) grooveGroup.add(channel);
@@ -441,8 +502,42 @@ export function createScene3D(container, hud) {
     broom.rotation.set(-0.62, ry, 0);
   }
 
+  // The no-groove ghost: the same release re-simulated with the
+  // grooves taken away (sim.js ghostOf). Drawn from the hero stone
+  // onward as a fat dashed red path ending in an X where it stops.
+  function rebuildGhost(ghost, hero) {
+    if (ghostGroup) { scene.remove(ghostGroup); ghostGroup = null; }
+    if (!ghost || ghost.length < 2) return;
+    const from = hero ? ghost.filter((p) => p.x >= hero.x - 30) : ghost;
+    ghostGroup = dashedRibbon(from.length > 1 ? from : ghost, 0.075, 0xd92b2b, 0.028);
+    if (ghostGroup) scene.add(ghostGroup);
+  }
+
+  // Motion trail spray + struck-stone escape trail, rebuilt per frame
+  // from state (cheap: a few hundred points).
+  function rebuildFx(state) {
+    if (fxGroup) scene.remove(fxGroup);
+    fxGroup = new THREE.Group();
+    const { hero, struck } = state;
+    if (hero && Math.hypot(hero.vx || 0, hero.vy || 0) > 20) {
+      fxGroup.add(sprayAt(hero.x - 26, hero.y, 90, 70, 12345));
+      fxGroup.add(sprayAt(hero.x + 34, hero.y - 52, 46, 46, 6789));
+      fxGroup.add(sprayAt(hero.x + 34, hero.y + 52, 46, 46, 24680));
+    }
+    if (struck && struck.trail && struck.trail.length > 1) {
+      const pts = struck.trail.filter((_, i) => i % 2 === 0 || i === struck.trail.length - 1);
+      const wake = ribbon(pts, 0.42, 0xffffff, 0.45, 0.016);
+      const core = ribbon(pts, 0.20, 0x7ea2ff, 0.65, 0.018);
+      if (wake) fxGroup.add(wake);
+      if (core) fxGroup.add(core);
+      fxGroup.add(sprayAt(struck.x, struck.y, 110, 84, 13579));
+    }
+    scene.add(fxGroup);
+  }
+
   function render(state, t) {
     const { m, stones, grooves, hero } = state;
+    const view = state.view || 'cover';
     const heroTeam = hero ? hero.team : (state.heroTeam || 'red');
     const otherTeam = heroTeam === 'red' ? 'blue' : 'red';
 
@@ -456,6 +551,8 @@ export function createScene3D(container, hud) {
     rebuildGrooves(grooves || [], heroTeam);
     rebuildTrail(state.trail);
     rebuildPredicted(state.predicted);
+    rebuildGhost(state.ghost, hero);
+    rebuildFx(state);
 
     stones.forEach((s, i) => {
       const slot = stonePool[i];
@@ -473,27 +570,55 @@ export function createScene3D(container, hud) {
     }
 
     // Sweepers flank the moving stone, brushes ahead of it, opposite
-    // phase. Without a stone in flight they wait by the house.
+    // phase. The far-side sweeper works farther ahead and reads
+    // smaller; the near-side sweeper is bigger in frame. Whole
+    // bodies and brooms stay inside every camera below.
     const heroPos = hero ? toWorld(hero.x, hero.y) : new THREE.Vector3(0.4, 0, -2.2);
     const active = teams[heroTeam];
     const idle = teams[otherTeam];
+    const matchOver = view === 'end';
     active.sweepers.forEach(({ p, broom }, i) => {
       p.mesh.visible = true; broom.visible = true;
       const side = i === 0 ? -1 : 1;
-      // One sweeper EACH side of the moving stone, a clear gap between
-      // stone, bodies and brooms: centres 0.82m out (stone radius
-      // 0.29m), level with the stone's front, turned in toward it.
-      const x = heroPos.x + side * 0.88;
-      const z = heroPos.z + (side > 0 ? 0.48 : 0.16);
+      if (view === 'takeout') {
+        // After the hit the sweepers pull up and watch it fly, wide
+        // of the collision so the struck stone stays fully visible.
+        const x = heroPos.x + side * 1.55;
+        const z = heroPos.z - 0.85;
+        p.mesh.position.set(x, 0, z);
+        p.mesh.rotation.y = side * -0.30;
+        p.stand(t + i * 1.7, i ? 'lean' : 'watch');
+        placeUprightBroom(broom, x + side * 0.40, z + 0.35, side * -0.3);
+        return;
+      }
+      if (matchOver) {
+        // Final whistle: the winning pair stands either side of the
+        // house, brooms upright, facing the crowd/camera.
+        const x = side * 2.05;
+        const z = 0.55 + (side > 0 ? 0.5 : 0);
+        p.mesh.position.set(x, 0, z);
+        p.mesh.rotation.y = Math.PI + side * 0.35;
+        p.stand(t + i * 1.7, i ? 'lean' : 'watch');
+        placeUprightBroom(broom, x + side * 0.42, z + 0.30, Math.PI);
+        return;
+      }
+      // Takeout: sweepers stand wider and farther back so neither
+      // body hides the struck stone flying out of the collision.
+      const wide = view === 'takeout' ? 1.42 : 0.98;
+      const x = heroPos.x + side * wide;
+      const z = heroPos.z + (view === 'takeout' ? -0.62 : (side > 0 ? 0.42 : -0.28));
       p.mesh.position.set(x, 0, z);
-      p.mesh.rotation.y = side * -0.20;
-      // Broom angled in so its pad lands on the ice just ahead of the
-      // stone (pad centre ~0.38m to the side, ~0.55m ahead), shaft
-      // running back to the sweeper's hands. No overlap with the stone.
-      const bx = heroPos.x + side * (side > 0 ? 0.76 : 0.84);
-      const bz = heroPos.z + (side > 0 ? -0.16 : -0.02);
+      p.mesh.rotation.y = side * -0.16;
+      // Broom pad on the ice just ahead of the stone, angled in from
+      // each side; solve the broom origin from the wanted pad spot
+      // (pad sits at local z 0.86 in buildBroom).
+      const ry = side * -0.42;
+      const padX = heroPos.x + side * 0.46;
+      const padZ = heroPos.z + 0.62;
+      const bx = padX - Math.sin(ry) * 0.86;
+      const bz = padZ - Math.cos(ry) * 0.86;
       broom.position.set(bx, 0, bz);
-      broom.rotation.y = side * -0.38;
+      broom.rotation.y = ry;
       p.pose(t, broom, i * 1.0, state.sweeping === false ? 0.35 : 1);
       broom.position.x = bx + Math.sin(((t + i) / 2) * Math.PI * 2) * 0.045;
     });
@@ -518,18 +643,90 @@ export function createScene3D(container, hud) {
       placeUprightBroom(broom, 3.35, z + 0.45, -Math.PI / 2);
     });
 
-    // Camera: high three-quarter, whole groove and house in frame,
-    // easing with the stone in live play.
-    const wantZ = hero ? Math.max(-3.5, Math.min(-2.4, heroPos.z * 0.40 - 0.50)) : -2.8;
-    camTarget.z += (wantZ - camTarget.z) * 0.04;
-    // ~1.3x closer than step2 (offset scaled by 0.77): house, stones,
-    // groove and players fill the frame, groove + house stay whole.
-    camPos.set(camTarget.x - 2.98, 4.70, camTarget.z - 5.18);
-    camera.position.copy(camPos);
-    camera.lookAt(camTarget.x, 0, camTarget.z);
+    // One 3D renderer, four cameras. Cover: high three-quarter with
+    // the whole groove, house, both sweepers and brooms in frame.
+    // Top: straight down the sheet, house to the right. Takeout:
+    // tighter on the house and the struck stone flying out. End:
+    // wider, players around the house, banner clear of the stones.
+    camera.up.set(0, 1, 0);
+    if (view === 'top') {
+      camera.up.set(1, 0, 0);
+      camera.position.set(0, 11.4, -3.80);
+      camera.lookAt(0, 0, -3.80);
+    } else if (view === 'takeout') {
+      camera.position.set(-3.55, 4.55, -6.85);
+      camera.lookAt(0.05, 0, -1.55);
+    } else if (view === 'end') {
+      camera.position.set(-3.95, 5.35, -7.35);
+      camera.lookAt(0.25, 0, -1.35);
+    } else if (state.view === 'cover') {
+      camera.position.set(-3.35, 5.55, -9.05);
+      camera.lookAt(0.38, 0, -2.95);
+    } else {
+      // Live play: ease with the stone in flight.
+      const wantZ = hero ? Math.max(-3.5, Math.min(-2.4, heroPos.z * 0.40 - 0.50)) : -2.8;
+      camTarget.z += (wantZ - camTarget.z) * 0.04;
+      camPos.set(camTarget.x - 3.35, 5.55, camTarget.z - 6.10);
+      camera.position.copy(camPos);
+      camera.lookAt(camTarget.x, 0, camTarget.z);
+    }
 
     renderer.render(scene, camera);
     updateHud(state, t);
+  }
+
+  // Minimap: the same state from above, drawn small — house, groove,
+  // brush trail, ghost and every live stone, nothing invented.
+  function drawMinimap(state) {
+    const cv = hud.mapCanvas;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    const W2 = cv.width, H2 = cv.height;
+    const sx = (x) => 8 + (x - 140) / 1060 * (W2 - 16);
+    const sy = (y) => 6 + (y - 160) / 520 * (H2 - 12);
+    ctx.fillStyle = '#eaf2f9'; ctx.fillRect(0, 0, W2, H2);
+    const ring = (r, color) => {
+      ctx.fillStyle = color; ctx.beginPath();
+      ctx.ellipse(sx(HOUSE.x), sy(HOUSE.y),
+        r / 1060 * (W2 - 16), r / 520 * (H2 - 12), 0, 0, 7); ctx.fill();
+    };
+    ring(HOUSE.r12, '#2456b8'); ring(HOUSE.r8, '#f4f7fa');
+    ring(HOUSE.r4, '#c22424'); ring(HOUSE.button, '#f4f7fa');
+    ctx.strokeStyle = 'rgba(201,162,74,0.9)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    for (const team of ['red', 'blue']) {
+      const pts = (state.grooves || []).filter((g) => g.team === team);
+      if (pts.length < 2) continue;
+      ctx.strokeStyle = team === 'red' ? 'rgba(255,194,31,0.95)' : 'rgba(126,162,255,0.8)';
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y))));
+      ctx.stroke();
+    }
+    if (state.ghost && state.ghost.length > 1) {
+      ctx.strokeStyle = '#d92b2b'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      state.ghost.forEach((p, i) => (i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y))));
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (state.trail && state.trail.length > 1) {
+      ctx.strokeStyle = 'rgba(20,51,94,0.55)'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      state.trail.forEach((p, i) => (i ? ctx.lineTo(sx(p.x), sy(p.y)) : ctx.moveTo(sx(p.x), sy(p.y))));
+      ctx.stroke();
+    }
+    for (const s of state.stones) {
+      if (s.dead) continue;
+      ctx.fillStyle = s.team === 'red' ? '#d92b2b' : '#2456d6';
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(sx(s.x), sy(s.y), 5, 0, 7); ctx.fill(); ctx.stroke();
+    }
+  }
+
+  function placeTag(el, world, dx = 0, dy = 0) {
+    if (!el) return;
+    const v = world.clone().project(camera);
+    const w = container.clientWidth, h = container.clientHeight;
+    el.style.left = `${(v.x * 0.5 + 0.5) * w + dx}px`;
+    el.style.top = `${(-v.y * 0.5 + 0.5) * h + dy}px`;
   }
 
   function updateHud(state, t) {
@@ -537,8 +734,10 @@ export function createScene3D(container, hud) {
     const { m } = state;
     const branches = state.branches;
     const keyStr = [m.score.red, m.score.blue, m.end, m.hammer,
-      m.thrown.red, m.thrown.blue, m.endScores?.length, branches?.leave, branches?.sweep,
-      state.phaseLabel, state.hint, state.shout].join('|');
+      m.thrown.red, m.thrown.blue, m.charges?.red, m.charges?.blue,
+      m.endScores?.length, branches?.leave, branches?.sweep,
+      state.phaseLabel, state.hint, state.shout, state.status,
+      state.banner, state.view, state.stones?.length].join('|');
     if (keyStr !== hudKey) {
       hudKey = keyStr;
       const cell = (team, e) => {
@@ -559,7 +758,11 @@ export function createScene3D(container, hud) {
           `<td class="sb-head${e === m.end - 1 ? ' cur' : ''}">${e + 1}</td>`).join('') +
         `<td class="sb-head tot">TOT</td></tr>` +
         row('red', 'EMBER') + row('blue', 'FJORD') + `</table>` +
-        `<div class="hud-sub">stones left EMBER ${8 - m.thrown.red} · FJORD ${8 - m.thrown.blue}</div>`;
+        `<div class="hud-sub">stones left EMBER ${8 - m.thrown.red} · FJORD ${8 - m.thrown.blue}</div>` +
+        // The cost of the mechanic, large: carve charges left, both teams.
+        `<div class="hud-charges"><span>CARVE CHARGES EMBER<b>${m.charges.red}</b></span>` +
+        `<span class="blue">FJORD<b>${m.charges.blue}</b></span></div>` +
+        (state.status ? `<div class="hud-status">${state.status}</div>` : '');
       if (branches) {
         hud.decision.style.display = '';
         hud.decision.innerHTML =
@@ -569,14 +772,41 @@ export function createScene3D(container, hud) {
         hud.decision.style.display = 'none';
       }
       hud.hint.textContent = state.hint || '';
+      hud.hint.style.display = state.hint ? '' : 'none';
       hud.shout.textContent = state.shout || '';
       hud.shout.style.display = state.shout ? '' : 'none';
+      if (hud.banner) {
+        hud.banner.textContent = state.banner || '';
+        hud.banner.style.display = state.banner ? '' : 'none';
+      }
+      if (hud.inventory) {
+        hud.inventory.textContent = state.inventory || '';
+        hud.inventory.style.display = state.inventory ? '' : 'none';
+      }
+      if (hud.map) {
+        hud.map.style.display = state.minimap ? '' : 'none';
+        if (state.minimap) drawMinimap(state);
+      }
+      if (hud.grooveTag) {
+        hud.grooveTag.textContent = state.grooveTag || '';
+        hud.grooveTag.style.display = state.grooveTag ? '' : 'none';
+      }
+      if (hud.ghostTag) {
+        hud.ghostTag.textContent = state.ghostTag || '';
+        hud.ghostTag.style.display = state.ghostTag ? '' : 'none';
+      }
     }
-    if (state.shout) {
-      const v = new THREE.Vector3(1.80, 1.66, 1.00).project(camera);
-      const w = container.clientWidth, h = container.clientHeight;
-      hud.shout.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
-      hud.shout.style.top = `${(-v.y * 0.5 + 0.5) * h}px`;
+    if (state.shout) placeTag(hud.shout, new THREE.Vector3(1.80, 1.66, 1.00), 0, -18);
+    // Tags pinned to the ice: groove label on the gold bed midway to
+    // the house, ghost label at the red X where the miss stops.
+    if (state.grooveTag && state.grooveTagAt) {
+      const p = toWorld(state.grooveTagAt.x, state.grooveTagAt.y);
+      placeTag(hud.grooveTag, new THREE.Vector3(p.x, 0.05, p.z), 30, 56);
+    }
+    if (state.ghostTag && state.ghost && state.ghost.length) {
+      const end = state.ghost[state.ghost.length - 1];
+      const p = toWorld(end.x, end.y);
+      placeTag(hud.ghostTag, new THREE.Vector3(p.x, 0.05, p.z), -6, -30);
     }
   }
 

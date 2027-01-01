@@ -1,4 +1,4 @@
-# GROOVEWRIGHT — 8 ends, 16 stones/end, 3 modes, 3 CPU skips: sweep-carve gold grooves (3 charges/end) that bend later stones
+# Groovewright Curling: Sweep to Carve Gold Grooves That Bend Later Stones · 8 Ends · 16 Stones · 3 CPU Skips · 3 Modes
 
 [![make.fun bounty](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/c/best-curling-game-20261228-2125)
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/rank.svg)](https://make.fun/c/best-curling-game-20261228-2125)

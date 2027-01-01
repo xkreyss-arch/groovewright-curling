@@ -234,12 +234,14 @@ function buildBodyGeometry() {
 
   // Neck + head: one loft. Hair over top/back of the same surface, nose as
   // a radius bump, eye-socket shading painted into vertices.
+  // Hair is a cap over the top and back of the skull, never a band
+  // across the face: the front of every ring below the crown is skin,
+  // so eyes and mouth (separate dark insets on the head bone) read.
   const headColor = (ring) => (theta) => {
     const f = frontness(theta);
-    if (ring >= 3 && f < -0.15) return C.hair;
-    if (ring >= 4 && f < 0.05) return C.hair;
-    if (ring >= 5 && f < 0.55) return C.hair;
-    if (ring >= 6) return C.hair;
+    if (ring >= 3 && f < 0.25) return C.hair;
+    if (ring >= 4 && f < 0.62) return C.hair;
+    if (ring >= 5) return C.hair;
     return C.skin;
   };
   const nose = (theta) => 1 + 0.06 * Math.max(0, frontness(theta)) ** 8;
@@ -324,6 +326,34 @@ export function buildSweeper(team = 'red') {
   mesh.add(root);
   mesh.bind(skeleton);
   mesh.frustumCulled = false;
+
+  // Face insets on the head bone: two dark eyes with a white glint and
+  // an open shouting mouth, sitting proud of the skin loft on the
+  // face's front (+Z in bind pose) so they survive thumbnail size.
+  const faceDark = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: 0.55 });
+  const faceWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 });
+  const mouthMat = new THREE.MeshStandardMaterial({ color: 0x7d1a1a, roughness: 0.6 });
+  for (const sx of [-1, 1]) {
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.0165, 12, 10), faceWhite);
+    white.scale.set(1, 1.25, 0.55);
+    white.position.set(sx * 0.033, 0.018, 0.080);
+    bones.head.add(white);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 10, 8), faceDark);
+    pupil.scale.set(1, 1.3, 0.6);
+    pupil.position.set(sx * 0.033, 0.016, 0.089);
+    bones.head.add(pupil);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.007, 0.008), faceDark);
+    brow.position.set(sx * 0.033, 0.047, 0.082);
+    brow.rotation.z = sx * -0.18;
+    bones.head.add(brow);
+  }
+  const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.017, 14, 10), mouthMat);
+  mouth.scale.set(1.15, 0.85, 0.5);
+  mouth.position.set(0, -0.048, 0.082);
+  bones.head.add(mouth);
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.007, 0.006), faceWhite);
+  teeth.position.set(0, -0.040, 0.089);
+  bones.head.add(teeth);
 
   const stats = {
     arms: 2, legs: 2,
