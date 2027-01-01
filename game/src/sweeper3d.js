@@ -617,6 +617,14 @@ export function buildSweeper(team = 'red', variant = 0) {
         R: [GRIPS.celebrate.R[0], GRIPS.celebrate.R[1] + bounce, GRIPS.celebrate.R[2]],
       };
       gripBoth(spec, broom, [0, 0.35, 1]);
+    } else if (kind === 'down') {
+      // Disappointment: shoulders drop, head bows, broom rests low.
+      bones.hips.position.y = 0.94;
+      bones.spine.rotation.x = -0.18 + breathe;
+      bones.chest.rotation.x = -0.12;
+      bones.neck.rotation.x = 0.34;
+      bones.head.rotation.set(0.42, -0.20, 0);
+      gripBoth(GRIPS.watch, broom);
     } else if (kind === 'skip') {
       gripBoth(GRIPS.skip, broom);
     } else if (kind === 'lean') {

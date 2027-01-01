@@ -26,6 +26,11 @@ const NAMES = { red: 'EMBER', blue: 'FJORD' };
 import { recordedMatch, freshState, ghostOf, branchOutcome } from './sim.js';
 import { createScene3D } from './scene3d.js';
 import { PUZZLES, puzzleSolved } from './puzzles.js';
+import {
+  soundUnlock, soundMuted, soundToggleMute, soundSlide,
+  soundCollision, soundCrowd, soundRelease,
+} from './sound.js';
+import { scoreEnd } from './rules.js';
 
 const wrap = document.getElementById('wrap');
 const menuOverlay = document.getElementById('menu-overlay');
@@ -275,7 +280,17 @@ const live = {
   rng: makeRng(987654321),
   puzzle: null,        // current last-stone puzzle, or null in a match
   puzzleSel: 0,
-  solved: new Set(JSON.parse(localStorage.getItem('groovewright-solved') || '[]')),
+  feedback: null,      // {reason, target, trail} after a failed shot
+  reaction: null,      // {team, good} while players react to a result
+  reactionTimer: 0,
+  pendingAfterReaction: null,
+  preThrow: null,      // snapshot before the player's throw (RETRY)
+  aimTrail: [],        // predicted path while aiming (real sim)
+  aimTrailKey: '',
+  solved: new Set((() => {
+    try { return JSON.parse(localStorage.getItem('groovewright-solved') || '[]'); }
+    catch { return []; }
+  })()),
 };
 
 function startMatch() {
@@ -288,6 +303,7 @@ function startMatch() {
   live.trail = [];
   live.ghost = [];
   live.delivery = null;
+  live.feedback = null; live.reaction = null; live.preThrow = null;
   maybeCpu();
 }
 
@@ -315,6 +331,17 @@ function startPuzzle(index) {
   live.hero = null;
   live.trail = []; live.ghost = []; live.struck = null;
   live.branches = null; live.predicted = [];
+  live.feedback = null; live.reaction = null; live.preThrow = null;
+  // Every puzzle starts with its own sensible call (the proven
+  // solution's shot type, weight and handle) — nothing carries
+  // over from the previous puzzle or match.
+  const sol = puzzle.solution;
+  live.shotKind = puzzle.kind === 'takeout' ? 'takeout' : 'draw';
+  live.power = sol.power;
+  live.spin = sol.spin;
+  live.aim = { x: sol.tx, y: sol.ty };
+  live.carveArmed = true;
+  live.sweepHold = false;
   aimDelivery('red');
 }
 
@@ -402,6 +429,7 @@ function maybeCpu() {
   const who = thrower();
   if (!who) return;
   aimDelivery(who);
+  if (who === 'red' && !live.puzzle) defaultShotForTurn();
   if (who === 'blue') {
     live.phase = 'cpuWait';
     live.cpuTimer = 1.1;
@@ -410,10 +438,103 @@ function maybeCpu() {
   }
 }
 
+// Every turn starts with its own sensible call, computed from the
+// stones on the sheet — never whatever the last puzzle/turn left in
+// the controls. Blue lying shot in the house: takeout weight at it.
+// Red lying shot: a guard in front. Otherwise a draw to the button.
+function defaultShotForTurn() {
+  const stones = (live.state?.stones || []).filter((st) => !st.dead);
+  const inHouseStones = stones
+    .filter((st) => Math.hypot(st.x - HOUSE.x, st.y - HOUSE.y) <= HOUSE.r12)
+    .sort((a, b) => Math.hypot(a.x - HOUSE.x, a.y - HOUSE.y) -
+      Math.hypot(b.x - HOUSE.x, b.y - HOUSE.y));
+  const shot = inHouseStones[0];
+  if (shot && shot.team === 'blue') {
+    live.shotKind = 'takeout';
+    live.power = 92;
+    live.spin = shot.y >= HOUSE.y ? -1 : 1;
+    live.aim = { x: shot.x, y: shot.y };
+  } else if (shot && shot.team === 'red') {
+    live.shotKind = 'guard';
+    live.power = 57;
+    live.spin = 1;
+    live.aim = { x: HOUSE.x - 230, y: HOUSE.y };
+  } else {
+    live.shotKind = 'draw';
+    live.power = 72;
+    live.spin = 1;
+    live.aim = { x: HOUSE.x, y: HOUSE.y };
+  }
+  live.carveArmed = true;
+  live.sweepHold = false;
+  live.aimTrailKey = '';
+}
+
+// Predicted path while aiming: the real physics, cloned — same
+// release velocity, groove steering and collisions the throw will
+// get, without sweeping. Recomputed only when the call changes.
+function predictedAimTrail() {
+  if (!live.state) return [];
+  const key = [live.aim.x.toFixed(0), live.aim.y.toFixed(0),
+    Math.round(live.power), live.spin, live.state.stones.length,
+    live.state.grooves.length, live.state.throwId].join('|');
+  if (key === live.aimTrailKey) return live.aimTrail;
+  live.aimTrailKey = key;
+  const stones = clone(live.state.stones);
+  const grooves = clone(live.state.grooves);
+  const hero = newStone('red', HACK.x, HACK.y);
+  const v = releaseVelocity(HACK, live.aim.x, live.aim.y, live.power, live.spin);
+  hero.vx = v.vx; hero.vy = v.vy; hero.spin = live.spin; hero.moving = true;
+  stones.push(hero);
+  const trail = [{ x: hero.x, y: hero.y }];
+  let ticks = 0;
+  while (anyMoving(stones) && ticks < 60 * 40) {
+    ticks += 1;
+    for (const st of stones) {
+      if (st.dead || speed(st) <= 0) continue;
+      grooveSteer(grooves, st, 1 / 60, st === hero ? 424242 : -1);
+      stepStone(st, 1 / 60, false);
+    }
+    collideStones(stones);
+    if (ticks % 3 === 0) trail.push({ x: hero.x, y: hero.y });
+    if (hero.dead) break;
+  }
+  trail.push({ x: hero.x, y: hero.y });
+  live.aimTrail = trail;
+  return trail;
+}
+
+// One plain reason for a failed shot, computed from the simulation:
+// where the stone actually stopped against where it was called.
+function missReason(call, hero, stones, contacted) {
+  const target = { x: call.tx, y: call.ty };
+  if (call.kind === 'takeout' && !contacted) return 'Missed the stone';
+  if (hero.dead || hero.x < 742) return 'Too light — short of the hog line';
+  const along = hero.x - target.x;
+  const across = hero.y - target.y;
+  if (along > 95) return 'Too heavy — ran through the house';
+  if (along < -95) return 'Too light — stopped short';
+  if (Math.abs(across) > 72) {
+    return call.spin === 0
+      ? 'Wrong curl — drifted off line'
+      : 'Wrong curl — bent past the target';
+  }
+  if (call.kind === 'takeout') return 'Hit it, but blue still counts';
+  return 'Not close enough to count';
+}
+
 const SLIDE_PX = 180; // hack -> release point, animated delivery
 function startDelivery(team, tx, ty, power, spin, kind = 'draw') {
+  if (team === 'red') {
+    // Snapshot for the RETRY button after a failed shot.
+    live.preThrow = {
+      m: clone(live.state.m), stones: clone(live.state.stones),
+      grooves: clone(live.state.grooves), throwId: live.state.throwId,
+    };
+    live.feedback = null;
+  }
   live.delivery = {
-    team, stage: 'slide', k: 0, t: 0, dur: 1.45,
+    team, stage: 'slide', k: 0, t: 0, dur: 2.5,
     stone: { x: HACK.x - 30, y: HACK.y },
     call: { tx, ty, power, spin, kind },
   };
@@ -441,12 +562,14 @@ function releaseFromDelivery() {
   live.heroCall = { team, tx, ty, power, spin, sweep: false, kind };
   live.trail = [{ x: stone.x, y: stone.y }];
   live.struck = null;
+  live.contacted = false;
   live.chargedThisThrow = false;
   live.carving = false;
   live.branches = null;
   live.predicted = [];
   live.branchClock = 0;
   live.phase = 'sliding'; // sweepers start now, not before
+  soundRelease();
   d.stage = 'released';
   d.k = 0;
 }
@@ -513,6 +636,42 @@ function nextEnd() {
   maybeCpu();
 }
 
+function continueAfterThrow() {
+  const { stones } = live.state;
+  if (live.puzzle) {
+    const ok = puzzleSolved(live.puzzle, stones);
+    if (ok) {
+      live.solved.add(live.puzzle.id);
+      try {
+        localStorage.setItem('groovewright-solved', JSON.stringify([...live.solved]));
+      } catch { /* storage unavailable on some file:// setups */ }
+    }
+    live.phase = 'puzzleDone';
+    live.banner = {
+      title: ok ? `${live.puzzle.name} SOLVED!` : 'NOT YET — BLUE STILL COUNTS',
+      lines: [live.puzzle.goal, 'ENTER — puzzle list · R — retry'],
+      team: ok ? 'red' : 'blue',
+    };
+  } else if (!thrower()) endOfEnd();
+  else maybeCpu();
+}
+
+function retryThrow() {
+  if (live.puzzle) { startPuzzle(live.puzzleSel); return; }
+  if (!live.preThrow) return;
+  live.state.m = clone(live.preThrow.m);
+  live.state.stones = clone(live.preThrow.stones);
+  live.state.grooves = clone(live.preThrow.grooves);
+  live.state.throwId = live.preThrow.throwId;
+  live.feedback = null;
+  live.hero = null;
+  live.trail = []; live.ghost = []; live.struck = null;
+  live.banner = null;
+  aimDelivery('red');
+  defaultShotForTurn();
+  live.phase = 'aim';
+}
+
 function update(dt) {
   if (live.screen !== 'play') return;
   const { m, stones, grooves } = live.state;
@@ -529,7 +688,12 @@ function update(dt) {
     const d = live.delivery;
     d.t += dt;
     d.k = Math.min(1, d.t / d.dur);
-    const ease = d.k * d.k * (3 - 2 * d.k);
+    // About 2.5 s: crouch in the hack, push off, then the long
+    // low slide to the release point — both teams, same delivery.
+    const slideK = d.k < 0.30 ? 0
+      : d.k < 0.48 ? ((d.k - 0.30) / 0.18) * 0.16
+      : 0.16 + 0.84 * Math.pow((d.k - 0.48) / 0.52, 1.35);
+    const ease = slideK;
     d.stone.x = (HACK.x - 30) + (SLIDE_PX + 30) * ease;
     d.stone.y = HACK.y + (d.call.ty - HACK.y) * 0.03 * ease;
     if (d.k >= 1) releaseFromDelivery();
@@ -538,6 +702,16 @@ function update(dt) {
   if (live.delivery && live.delivery.stage === 'released') {
     live.delivery.k = Math.min(1, live.delivery.k + dt / 1.2);
   }
+  if (live.phase === 'reaction') {
+    live.reactionTimer -= dt;
+    if (live.reactionTimer <= 0 && live.pendingAfterReaction) {
+      const next = live.pendingAfterReaction;
+      live.pendingAfterReaction = null;
+      next();
+    }
+    return;
+  }
+  if (live.phase === 'feedback') return;
   if (live.phase !== 'sliding' || !live.hero) return;
 
   const hero = live.hero;
@@ -545,6 +719,7 @@ function update(dt) {
     ? (live.mouse.down || live.keys.has(' ') || live.sweepHold)
     : live.cpuSweep;
   live.sweeping = !!(wantSweep && speed(hero) > 12);
+  soundSlide(speed(hero), live.sweeping);
   const wantCarve = hero.team === 'red'
     ? (live.sweeping && live.carveArmed)
     : (live.sweeping && live.cpuCarve);
@@ -565,8 +740,12 @@ function update(dt) {
     }
     collideStones(stones);
     stones.forEach((s, j) => {
-      if (s !== hero && before[j] <= 4 && speed(s) > 40 && !live.struck) {
-        live.struck = { team: s.team, trail: [], x: s.x, y: s.y, stone: s };
+      if (s !== hero && before[j] <= 4 && speed(s) > 40) {
+        live.contacted = true;
+        soundCollision(Math.min(1, speed(s) / 420));
+        if (!live.struck) {
+          live.struck = { team: s.team, trail: [], x: s.x, y: s.y, stone: s };
+        }
       }
     });
     if (live.carving && hero.x > HACK.x + 60 && speed(hero) > 30) {
@@ -597,29 +776,45 @@ function update(dt) {
   }
 
   if (!anyMoving(stones)) {
+    const call = live.heroCall;
+    const finalPos = { x: hero.x, y: hero.y, dead: hero.dead };
     cullStones(stones, hero);
     live.ghost = ghostOf(
       { ...live.state, stones: stones.filter((s) => s !== hero) },
-      { ...live.heroCall, sweep: live.sweeping });
+      { ...call, sweep: live.sweeping });
+    // The real result, judged on the resting stones: the throwing
+    // team counts, or (puzzle) the goal is met.
+    const scored = scoreEnd(stones);
+    const good = live.puzzle && call.team === 'red'
+      ? puzzleSolved(live.puzzle, stones)
+      : scored.team === call.team && scored.points > 0;
     live.hero = null;
     live.sweeping = false;
     live.carving = false;
     live.branches = null;
     live.predicted = [];
-    if (live.puzzle) {
-      const ok = puzzleSolved(live.puzzle, stones);
-      if (ok) {
-        live.solved.add(live.puzzle.id);
-        localStorage.setItem('groovewright-solved', JSON.stringify([...live.solved]));
+    soundSlide(0, false);
+    soundCrowd(good);
+    // Players react to the real result before the game moves on.
+    live.reaction = { team: call.team, good };
+    live.reactionTimer = 1.6;
+    live.phase = 'reaction';
+    live.pendingAfterReaction = () => {
+      live.reaction = null;
+      if (call.team === 'red' && !good) {
+        // Miss feedback: path taken, target, one computed reason,
+        // and a large RETRY that restores the pre-throw state.
+        live.feedback = {
+          reason: missReason(call, finalPos, stones, live.contacted),
+          target: { x: call.tx, y: call.ty },
+          trail: [...live.trail],
+          kind: call.kind,
+        };
+        live.phase = 'feedback';
+        return;
       }
-      live.phase = 'puzzleDone';
-      live.banner = {
-        title: ok ? `${live.puzzle.name} SOLVED!` : 'NOT YET — BLUE STILL COUNTS',
-        lines: [live.puzzle.goal, 'ENTER — puzzle list · R — retry'],
-        team: ok ? 'red' : 'blue',
-      };
-    } else if (!thrower()) endOfEnd();
-    else maybeCpu();
+      continueAfterThrow();
+    };
   }
 }
 
@@ -634,7 +829,8 @@ function liveScene(t) {
     hero: live.hero,
     trail: live.trail,
     ghost: live.hero ? [] : live.ghost,
-    predicted: live.predicted,
+    predicted: (live.phase === 'aim' || live.phase === 'charging')
+      ? predictedAimTrail() : live.predicted,
     struck: live.struck,
     branches: live.branches,
     sweeping: live.sweeping,
@@ -646,6 +842,32 @@ function liveScene(t) {
 }
 
 function drawLive(t) {
+  document.body.dataset.phase = live.screen === 'play' ? live.phase : live.screen;
+  // Large power meter + stone info, straight from live state.
+  const pm = document.getElementById('hud-power');
+  if (pm) {
+    const show = live.screen === 'play' &&
+      (live.phase === 'aim' || live.phase === 'charging');
+    pm.style.display = show ? 'block' : 'none';
+    if (show) {
+      const pct = Math.round(live.power);
+      const label = `POWER ${pct}% · ${live.shotKind.toUpperCase()}` +
+        ` · ${live.spin > 0 ? 'CURL ▶' : live.spin < 0 ? '◀ CURL' : 'STRAIGHT'}`;
+      if (pm.dataset.label !== label) {
+        pm.dataset.label = label;
+        pm.innerHTML = `<div class="pm-label">${label}</div>` +
+          `<div class="pm-bar"><i style="width:${pct}%"></i></div>`;
+      }
+    }
+  }
+  const si = document.getElementById('hud-stone');
+  if (si) {
+    const show = live.screen === 'play' && live.phase === 'sliding' && live.hero;
+    si.style.display = show ? 'block' : 'none';
+    if (show) si.textContent =
+      `${NAMES[live.hero.team]} STONE · ${Math.round(speed(live.hero))}` +
+      `${live.sweeping ? ' · SWEEPING' : ''}`;
+  }
   if (live.screen === 'puzzles') { drawPuzzleSelect(t); return; }
   if (live.screen === 'menu') { drawMenu(t); return; }
   showOverlay(null);
@@ -674,16 +896,26 @@ function drawLive(t) {
   s3.render({
     m: scene.m, stones: scene.stones, grooves: scene.grooves,
     hero: scene.hero,
-    trail: scene.trail, predicted: scene.predicted,
-    branches: scene.branches, sweeping: scene.sweeping,
-    shout: live.sweeping ? 'HURRY HARD!' : '',
+    trail: live.feedback ? live.feedback.trail : scene.trail, predicted: scene.predicted,
+    branches: null, sweeping: scene.sweeping, // clean screen while moving
+    shout: '',
     phaseLabel: live.puzzle ? `${live.puzzle.name} \u00B7 LAST STONE` : `END ${scene.m.end} OF ${scene.m.endsTotal}`,
     status: scene.sub,
     banner: live.banner ? live.banner.title : '',
-    inventory: INVENTORY,
-    ghost: scene.ghost,
+    inventory: '',
+    ghost: live.feedback ? [] : scene.ghost,
     struck: scene.struck,
-    aim: (live.phase === 'aim' || live.phase === 'charging') ? live.aim : null,
+    aim: (live.phase === 'aim' || live.phase === 'charging')
+      ? live.aim
+      : live.feedback ? live.feedback.target : null,
+    reaction: live.reaction,
+    feedback: live.feedback,
+    powerMeter: (live.phase === 'aim' || live.phase === 'charging')
+      ? { power: live.power, kind: live.shotKind, spin: live.spin } : null,
+    stoneInfo: live.hero
+      ? `${NAMES[live.hero.team]} stone · ${Math.round(speed(live.hero))} px/s` +
+        `${live.sweeping ? ' · SWEEPING' : ''}`
+      : '',
     // Camera rig: behind thrower (aim) -> delivery slide -> follow
     // stone + sweepers -> house result. V still gives top-down.
     camera: live.view === 'top' ? 'top'
@@ -691,6 +923,7 @@ function drawLive(t) {
         live.phase === 'cpuWait' ? 'aim'
       : live.phase === 'delivery' ? 'delivery'
       : live.phase === 'sliding' ? 'follow'
+      : live.phase === 'feedback' ? 'top'
       : 'house',
     delivery: live.delivery,
     heroTeam: live.hero ? live.hero.team
@@ -741,7 +974,7 @@ let buttonsKey = '';
 function syncButtons() {
   const key = [live.screen, live.phase, live.shotKind,
     Math.round(live.power), live.spin, live.quality, live.view,
-    live.sweepHold].join('|');
+    live.sweepHold, soundMuted(), live.feedback?.reason].join('|');
   if (key === buttonsKey) return;
   buttonsKey = key;
   const bar = $('buttons');
@@ -758,6 +991,18 @@ function syncButtons() {
   $('btn-sweep').classList.toggle('held', live.sweepHold);
   $('btn-camera').textContent = live.view === 'top' ? '3D VIEW' : 'TOP VIEW';
   $('btn-quality').textContent = live.quality.toUpperCase();
+  const muteBtn = $('btn-mute');
+  if (muteBtn) muteBtn.innerHTML = soundMuted()
+    ? 'SOUND OFF<small>tap: unmute</small>' : 'SOUND ON<small>tap: mute</small>';
+  const fb = $('feedback');
+  if (fb) {
+    fb.style.display = live.feedback ? 'flex' : 'none';
+    if (live.feedback) {
+      $('feedback-reason').textContent = live.feedback.reason;
+      $('feedback-sub').textContent =
+        'Red line: the path your stone took · ring: your target';
+    }
+  }
 }
 function wireButtons() {
   const on = (id, ev, fn) => { const el = $(id); if (el) el.addEventListener(ev, fn); };
@@ -779,6 +1024,11 @@ function wireButtons() {
     sweepBtn.addEventListener('pointerleave', hold(false));
     sweepBtn.addEventListener('pointercancel', hold(false));
   }
+  on('btn-mute', 'click', () => { soundUnlock(); soundToggleMute(); buttonsKey = ''; syncButtons(); });
+  on('btn-retry', 'click', () => { retryThrow(); syncButtons(); });
+  on('btn-continue', 'click', () => {
+    live.feedback = null; continueAfterThrow(); syncButtons();
+  });
   on('btn-camera', 'click', () => { toggleView(); syncButtons(); });
   on('btn-quality', 'click', () => toggleQuality());
   on('btn-menu', 'click', () => {
@@ -852,6 +1102,7 @@ wrap.addEventListener('mousemove', (ev) => {
 });
 
 wrap.addEventListener('mousedown', (ev) => {
+  soundUnlock();
   if (ev.target.closest('#buttons, .panel')) return;
   const p = canvasPos(ev);
   live.mouse.down = true;
@@ -882,6 +1133,7 @@ window.addEventListener('mouseup', () => {
 });
 
 window.addEventListener('keydown', (ev) => {
+  soundUnlock();
   const key = ev.key.toLowerCase();
   live.keys.add(key);
   if (key === 'v') { toggleView(); syncButtons(); }

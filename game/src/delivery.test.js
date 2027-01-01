@@ -34,7 +34,7 @@ test('camera rig aim -> delivery -> follow -> house, V top-down', () => {
   for (const mode of ["'aim'", "'delivery'", "'follow'", "'house'", "'top'"]) {
     assert.ok(scene.includes(mode) || main.includes(mode), `camera ${mode}`);
   }
-  assert.ok(scene.includes('Math.exp(-Math.min(0.5, rawDt) * 2.6)'), 'damped transitions');
+  assert.ok(scene.includes('Math.exp(-Math.min(0.5, rawDt) * 4.2)'), 'damped transitions');
   assert.ok(scene.includes('behind thrower at the hack'), 'aim camera documented');
 });
 

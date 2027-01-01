@@ -187,6 +187,59 @@
     letter-spacing:.05em; }
   #menu-start { background:#e8a812; color:#241500; }
   #menu-puzzles { background:rgba(255,255,255,.12); color:#fff; border-color:rgba(255,255,255,.4); }
+
+  /* Playability pass: compact live HUD, large power meter, miss
+     feedback, clean screen while the stone moves. Dossier shots
+     (body.shot) keep the broadcast HUD untouched. */
+  body:not(.shot) #hud-score { padding: 7px 12px 6px; }
+  body:not(.shot) .hud-sub, body:not(.shot) .hud-charges { display: none; }
+  body:not(.shot) .sb-team { font-size: 14px; }
+  body:not(.shot) .sb-cell { font-size: 13px; width: 21px; }
+  body:not(.shot) .sb-head { width: 21px; }
+  body:not(.shot) .sb-tot { font-size: 17px; width: 32px; }
+  body:not(.shot) #hud-hint { display:none !important; }
+  #hud-power { position:absolute; right:18px; bottom:112px;
+    z-index:25; width:min(380px,44vw); padding:10px 16px 12px; border-radius:12px;
+    background:rgba(10,28,52,.92); border-top:3px solid #ffd34d; color:#fff;
+    box-shadow:0 10px 34px rgba(10,28,52,.45); pointer-events:none; }
+  .pm-label { font-size:20px; font-weight:900; letter-spacing:.06em;
+    text-align:center; white-space:nowrap; }
+  .pm-bar { margin-top:7px; height:20px; border-radius:10px;
+    background:rgba(255,255,255,.18); overflow:hidden; }
+  .pm-bar i { display:block; height:100%; border-radius:10px;
+    background:linear-gradient(90deg,#7ee2a0,#ffd34d 55%,#ff3b30); }
+  #hud-stone { position:absolute; left:50%; top:16px; transform:translateX(-50%);
+    z-index:25; padding:8px 18px; border-radius:999px; white-space:nowrap;
+    background:rgba(10,28,52,.90); color:#ffd34d; font-size:17px;
+    font-weight:900; letter-spacing:.06em; pointer-events:none; }
+  #feedback { position:absolute; left:50%; bottom:104px; transform:translateX(-50%);
+    z-index:35; flex-direction:column; align-items:center; gap:6px;
+    padding:16px 26px 18px; border-radius:14px; max-width:92vw; box-sizing:border-box;
+    background:rgba(10,28,52,.95); border-top:4px solid #ff3b30; color:#fff;
+    box-shadow:0 18px 60px rgba(10,28,52,.5); text-align:center; }
+  #feedback-reason { font-size:30px; font-weight:900; letter-spacing:.03em;
+    white-space:nowrap; }
+  #feedback-sub { font-size:14px; font-weight:700; color:#dbe7f4; white-space:nowrap; }
+  .feedback-row { display:flex; gap:12px; margin-top:8px; }
+  #btn-retry { font:inherit; cursor:pointer; min-height:64px; padding:10px 44px;
+    border-radius:12px; border:3px solid #fff; background:#e8a812; color:#241500;
+    font-size:26px; font-weight:900; letter-spacing:.06em; }
+  #btn-continue { font:inherit; cursor:pointer; min-height:64px; padding:10px 26px;
+    border-radius:12px; border:2px solid rgba(255,255,255,.5);
+    background:rgba(255,255,255,.12); color:#fff; font-size:18px; font-weight:900; }
+  body.shot #hud-power, body.shot #hud-stone, body.shot #feedback { display:none !important; }
+  /* While the stone moves: only score, sweep button, stone info. */
+  body[data-phase="sliding"] #hud-hint,
+  body[data-phase="sliding"] #hud-inventory,
+  body[data-phase="sliding"] #hud-decision,
+  body[data-phase="sliding"] #hud-banner,
+  body[data-phase="sliding"] #buttons .btn-group,
+  body[data-phase="sliding"] #btn-throw,
+  body[data-phase="delivery"] #hud-hint,
+  body[data-phase="delivery"] #buttons .btn-group,
+  body[data-phase="delivery"] #btn-throw { display:none !important; }
+  body[data-phase="sliding"] #btn-sweep { font-size:22px; padding:10px 44px; min-height:64px; }
+  body[data-phase="feedback"] #buttons { display:none !important; }
 </style>
 </head>
 <body>
@@ -203,6 +256,16 @@
   <div class="hud hud-tag" id="hud-ghost-tag" style="display:none"></div>
   <div class="hud" id="hud-inventory" style="display:none"></div>
   <div class="hud" id="hud-controls" style="display:none"></div>
+  <div id="hud-power" style="display:none"></div>
+  <div id="hud-stone" style="display:none"></div>
+  <div id="feedback" style="display:none">
+    <div id="feedback-reason">Too light</div>
+    <div id="feedback-sub"></div>
+    <div class="feedback-row">
+      <button id="btn-retry" type="button">RETRY</button>
+      <button id="btn-continue" type="button">CONTINUE</button>
+    </div>
+  </div>
 
   <div id="fps">FPS --</div>
   <nav id="buttons" aria-label="Shot controls">
@@ -220,11 +283,15 @@
     <div class="btn-group"><label>VIEW</label>
       <div class="btn-row"><button id="btn-camera" type="button">CAMERA</button>
       <button id="btn-quality" type="button">HIGH</button></div></div>
+    <button id="btn-mute" type="button">SOUND ON<small>tap: mute</small></button>
     <div class="btn-group"><label>GAME</label>
       <div class="btn-row"><button id="btn-menu" type="button">MENU</button>
       <button id="btn-restart" type="button">RESTART</button></div></div>
   </nav>
 </div>
-<script type="module" src="./src/main.js"></script>
+<!-- One classic script: double-click this file to play from
+     file:// — no server, no network. Built by tools/bundle.mjs
+     from the readable sources in src/. -->
+<script src="./groovewright.min.js"></script>
 </body>
 </html>

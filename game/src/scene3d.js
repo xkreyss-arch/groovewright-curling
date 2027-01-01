@@ -621,7 +621,7 @@ export function createScene3D(container, hud) {
     scene.add(ds);
     deliveryStones[team] = ds;
   }
-  const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.32, 40),
+  const aimRing = new THREE.Mesh(new THREE.RingGeometry(0.34, 0.46, 48),
     new THREE.MeshBasicMaterial({ color: 0xd92b2b, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
   aimRing.rotation.x = -Math.PI / 2; aimRing.position.y = 0.02; aimRing.visible = false;
   scene.add(aimRing);
@@ -667,17 +667,19 @@ export function createScene3D(container, hud) {
   }
 
   let trailKey = '';
-  function rebuildTrail(trail) {
+  function rebuildTrail(trail, highlight = false) {
     const key = trail && trail.length
-      ? `${trail.length >> 1}:${trail[trail.length - 1].x.toFixed(0)}` : '0';
+      ? `${highlight}:${trail.length >> 1}:${trail[trail.length - 1].x.toFixed(0)}` : '0';
     if (key === trailKey) return;
     trailKey = key;
     if (trailGroup) { scene.remove(trailGroup); disposeGroup(trailGroup); }
     trailGroup = new THREE.Group();
     if (trail && trail.length > 1) {
       const pts = trail.filter((_, i) => i % 2 === 0 || i === trail.length - 1);
-      const spray = ribbon(pts, 0.62, 0xffffff, 0.34, 0.012);
-      const core = ribbon(pts, 0.34, 0xffffff, 0.55, 0.014);
+      const spray = ribbon(pts, highlight ? 0.72 : 0.62,
+        highlight ? 0xffffff : 0xffffff, highlight ? 0.85 : 0.34, 0.012);
+      const core = ribbon(pts, highlight ? 0.46 : 0.34,
+        highlight ? 0xd92b2b : 0xffffff, highlight ? 0.95 : 0.55, 0.016);
       if (spray) trailGroup.add(spray);
       if (core) trailGroup.add(core);
     }
@@ -685,9 +687,12 @@ export function createScene3D(container, hud) {
   }
 
   let predictedKey = '';
-  function rebuildPredicted(predicted) {
+  function rebuildPredicted(predicted, fatTube = false) {
     const key = predicted && predicted.length
-      ? `${predicted.length}:${predicted[predicted.length - 1].x.toFixed(0)},${predicted[predicted.length - 1].y.toFixed(0)}` : '0';
+      ? `${predicted.length}:` + predicted
+          .filter((_, i) => i % 6 === 0)
+          .map((pt) => `${pt.x.toFixed(0)},${pt.y.toFixed(0)}`).join(';')
+      : '0';
     if (key === predictedKey) return;
     predictedKey = key;
     if (predictedLine) { scene.remove(predictedLine); disposeGroup(predictedLine); predictedLine = null; }
@@ -696,10 +701,23 @@ export function createScene3D(container, hud) {
       const v = toWorld(p.x, p.y); v.y = 0.03; return v;
     });
     const g = new THREE.BufferGeometry().setFromPoints(pts);
-    predictedLine = new THREE.Line(g, new THREE.LineDashedMaterial({
-      color: 0x14335e, dashSize: 0.22, gapSize: 0.16, transparent: true, opacity: 0.75,
+    predictedLine = new THREE.Group();
+    const dash = new THREE.Line(g, new THREE.LineDashedMaterial({
+      color: 0xffffff, dashSize: 0.16, gapSize: 0.10,
+      transparent: true, opacity: 0.95,
     }));
-    predictedLine.computeLineDistances();
+    dash.computeLineDistances();
+    predictedLine.add(dash);
+    if (fatTube && pts.length > 4) {
+      // Skip the first stretch: a tube at the thrower's feet fills
+      // the low aim camera. The readable path starts down-sheet.
+      const curve = new THREE.CatmullRomCurve3(pts.slice(6));
+      const tube = new THREE.Mesh(
+        new THREE.TubeGeometry(curve, Math.min(120, pts.length * 2), 0.022, 6),
+        new THREE.MeshBasicMaterial({
+          color: 0x00a8e8, transparent: true, opacity: 0.95 }));
+      predictedLine.add(tube);
+    }
     scene.add(predictedLine);
     const end = pts[pts.length - 1];
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.30, 0.38, 40),
@@ -867,8 +885,8 @@ export function createScene3D(container, hud) {
       aimRing.scale.setScalar(pulse);
     } else aimRing.visible = false;
     rebuildGrooves(grooves || [], heroTeam);
-    rebuildTrail(state.trail);
-    rebuildPredicted(state.predicted);
+    rebuildTrail(state.trail, !!state.feedback);
+    rebuildPredicted(state.predicted, !!state.aim);
     rebuildGhost(state.ghost, hero);
     rebuildFx(state);
 
@@ -921,6 +939,15 @@ export function createScene3D(container, hud) {
         p.stand(t + i * 1.7, 'celebrate', broom);
         return;
       }
+      if (state.reaction) {
+        const mine = state.reaction.team === heroTeam;
+        const happy = mine === state.reaction.good;
+        p.mesh.position.set(side * 1.85, 0, 0.55 + (side > 0 ? 0.5 : 0));
+        p.mesh.rotation.y = Math.PI + side * 0.30;
+        p.setExpression(happy ? 'laugh' : 'down');
+        p.stand(t + i * 1.7, happy ? 'celebrate' : 'down', broom);
+        return;
+      }
       if (!hero && (state.camera === 'aim' || state.camera === 'delivery' ||
           state.camera === 'menu')) {
         // Sweepers wait at the hog line while the thrower delivers;
@@ -939,9 +966,10 @@ export function createScene3D(container, hud) {
       // well clear of the gold bed (groove half-width ~0.48m), the
       // front sweeper level with the stone instead of ahead of it.
       const ry = side * -0.16;
-      const padX = heroPos.x + side * 0.66;
-      const padZ = heroPos.z + 0.66;
-      p.mesh.position.set(padX - Math.sin(ry) * 0.86, 0, padZ - Math.cos(ry) * 0.86);
+      // Beside and slightly AHEAD of the stone: the follow camera is
+      // behind the stone, so a sweeper ahead of it can never stand
+      // between the camera and the stone.
+      p.mesh.position.set(heroPos.x + side * 1.08, 0, heroPos.z + 0.42);
       p.mesh.rotation.y = ry;
       p.setExpression('strain');
       p.pose(t, broom, i * 1.0, state.sweeping === false ? 0.35 : 1);
@@ -955,6 +983,12 @@ export function createScene3D(container, hud) {
       active.skip.mesh.rotation.y = Math.PI - 0.15;
       active.skip.setExpression('laugh');
       active.skip.stand(t + 0.8, 'celebrate', active.skipBroom);
+    } else if (state.reaction) {
+      const happy = (state.reaction.team === heroTeam) === state.reaction.good;
+      active.skip.mesh.position.set(0.15, 0, 1.55);
+      active.skip.mesh.rotation.y = Math.PI - 0.15;
+      active.skip.setExpression(happy ? 'laugh' : 'down');
+      active.skip.stand(t + 0.8, happy ? 'celebrate' : 'down', active.skipBroom);
     } else if (view === 'takeout') {
       // Clear of the struck stone's exit sightline: near-side corner.
       active.skip.mesh.position.set(2.45, 0, 1.95);
@@ -977,7 +1011,10 @@ export function createScene3D(container, hud) {
       const z = -1.5 + i * 1.55;
       p.mesh.position.set(3.15, 0, z);
       p.mesh.rotation.y = -Math.PI / 2 + (i ? -0.25 : 0.2);
-      p.setExpression(matchOver ? 'down' : 'strain');
+      p.setExpression(state.reaction
+        ? (((state.reaction.team !== heroTeam) === state.reaction.good)
+          ? 'laugh' : 'down')
+        : matchOver ? 'down' : 'strain');
       p.stand(t + i * 2.3, i ? 'lean' : 'watch', broom);
     });
 
@@ -1053,22 +1090,24 @@ export function createScene3D(container, hud) {
         if (camMode === 'menu') {
           wantPos.set(-3.7, 4.75, -6.9); wantTgt.set(0.42, 0, -2.78);
         } else {
-          wantPos.set(aimW.x * 0.18, 2.40, hackW.z - 3.15);
-          wantTgt.set(aimW.x * 0.55, 0.05, -2.6);
+          // Low behind the hack: the WHOLE thrower (head to hack
+          // foot) is in frame while aiming, sheet opening beyond.
+          wantPos.set(aimW.x * 0.10 - 1.70, 2.25, hackW.z - 5.55);
+          wantTgt.set(aimW.x * 0.45, 0.10, hackW.z + 3.0);
         }
       } else if (camMode === 'delivery' && delivery) {
         const stoneW = toWorld(delivery.stone.x, delivery.stone.y);
-        wantPos.set(stoneW.x * 0.45 - 0.7, 1.85, stoneW.z - 3.1);
-        wantTgt.set(stoneW.x * 0.7, 0.05, stoneW.z + 3.4);
+        wantPos.set(stoneW.x - 1.15, 1.35, stoneW.z - 3.35);
+        wantTgt.set(stoneW.x * 0.8, 0.45, stoneW.z + 2.6);
       } else if (camMode === 'house') {
         wantPos.set(-3.15, 3.35, -4.9); wantTgt.set(0.1, 0, 0.25);
-      } else { // follow the stone with its sweepers
-        wantPos.set(heroPos.x - 3.45, 2.85, heroPos.z - 3.35);
-        wantTgt.set(heroPos.x * 0.62, 0.05, heroPos.z + 1.35);
+      } else { // follow: the moving stone is the centre of the frame
+        wantPos.set(heroPos.x - 2.55, 2.15, heroPos.z - 3.55);
+        wantTgt.set(heroPos.x, 0.10, heroPos.z + 0.25);
       }
       // Wall-clock damping (rawDt): transitions take ~1 s of real
       // time even when frames are slow, never 20 s of clamped steps.
-      const k = snap ? 1 : 1 - Math.exp(-Math.min(0.5, rawDt) * 2.6);
+      const k = snap ? 1 : 1 - Math.exp(-Math.min(0.5, rawDt) * 4.2);
       camPos.lerp(wantPos, k);
       camTarget.lerp(wantTgt, k);
       camera.position.copy(camPos);
