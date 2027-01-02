@@ -30,10 +30,11 @@ export const toWorld = (x, y) => new THREE.Vector3(
 //     headLift) so eyes and mouth read, not bowed beanies.
 //   top: the wider 44c68f2 framing restored — straight down from
 //     9.6 m, whole house, both teams and every stone in frame.
-//   groove: closer and lower from the groove's own side, so the
-//     gold groove runs diagonally across the foreground, the bent
-//     stone sits centre, the dashed straight path diverges to the
-//     whole house, and every stone is whole inside the frame.
+//   groove: high three-quarter from the groove's own side, pulled
+//     back so both paths share one visible start at the hack, the
+//     blue real path curves away from the dashed intended path by
+//     over a quarter of the frame width, and the whole house and
+//     every stone stay inside the frame.
 //   end: the closer 44c68f2 framing restored — winners large,
 //     losers slumped beside them, little empty wall or ice.
 export const SHOT_CAMS = {
@@ -44,7 +45,9 @@ export const SHOT_CAMS = {
     C: { pos: [0.00, 9.60, -3.55], tgt: [0.00, 0, -3.55], fov: 48 },
   },
   groove: {
-    C: { pos: [3.30, 2.70, -4.95], tgt: [0.55, 0.05, -1.15], fov: 40 },
+    // A/B/D trials 2 Jan: A picked (sep 213px at 768, start clear
+    // of the minimap, house bottom margin largest of the three).
+    C: { pos: [4.50, 4.00, 1.50], tgt: [1.00, 0, -2.25], fov: 48 },
   },
   end: {
     C: { pos: [-1.60, 1.50, -3.78], tgt: [0.84, 0.52, 0.12], fov: 48 },
@@ -56,8 +59,8 @@ export const SHOT_CAMS = {
   // the gold groove runs under the stone toward the viewer. The
   // crowd and original banners fill both sides behind him.
   delivery: {
-    A: { pos: [2.70, 0.70, -8.90], tgt: [0.00, 0.38, -8.90], fov: 42 },
-    B: { pos: [0.50, 3.40, -6.40], tgt: [0.00, 0.00, -8.90], fov: 42 },
+    A: { pos: [4.50, 4.00, 1.50], tgt: [1.00, 0, -2.25], fov: 48 },
+    B: { pos: [5.00, 5.50, 1.00], tgt: [1.00, 0, -2.75], fov: 44 },
     C: { pos: [-1.18, 0.48, -6.75], tgt: [0.02, 0.36, -8.90], fov: 40 },
   },
 };
@@ -91,6 +94,16 @@ const CHANNEL_COLD = [
   [0.47, 0.013, 0x6e4700], [0.55, 0.028, 0xe8b93e], [0.62, 0.008, 0xd4e4f0],
 ];
 
+// Shot 03 only: deeper, saturated gold so the groove bed does not
+// wash out to cream under the arena lights at the high side angle.
+const CHANNEL_CRISP = [
+  [-0.62, 0.008, 0x8a5c00], [-0.55, 0.034, 0xd98e00], [-0.47, 0.016, 0x5c3a00],
+  [-0.38, 0.005, 0x7a4d00], [-0.26, 0.007, 0xb96a00], [-0.12, 0.010, 0xe07f00],
+  [0.00, 0.011, 0xeb8c00],
+  [0.12, 0.010, 0xe07f00], [0.26, 0.007, 0xb96a00], [0.38, 0.005, 0x7a4d00],
+  [0.47, 0.016, 0x5c3a00], [0.55, 0.034, 0xd98e00], [0.62, 0.008, 0x8a5c00],
+];
+
 function canvasTexture(w, h, draw) {
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
@@ -107,7 +120,7 @@ function canvasTexture(w, h, draw) {
 // the ONLY addition is this fade, carried in uv.x (0 at either end,
 // 1 once a short stretch in) times a black-to-white alphaMap.
 let endFadeTex = null;
-function endFadeUvs(pts, vertsPerPt) {
+function endFadeUvs(pts, vertsPerPt, fadeCap = 0.55) {
   if (!endFadeTex) {
     endFadeTex = canvasTexture(256, 1, (ctx, w, h) => {
       const grad = ctx.createLinearGradient(0, 0, w, 0);
@@ -121,7 +134,7 @@ function endFadeUvs(pts, vertsPerPt) {
   for (let i = 1; i < pts.length; i++)
     cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
   const total = cum[cum.length - 1] || 1;
-  const fadeLen = Math.min(0.55, total * 0.18);
+  const fadeLen = Math.min(fadeCap, total * 0.18);
   const uv = [];
   for (const d of cum) {
     const k = Math.max(0, Math.min(1, Math.min(d, total - d) / fadeLen));
@@ -154,7 +167,7 @@ function ribbon(points, width, color, opacity, y, fadeEnds = false) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   if (fadeEnds)
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(endFadeUvs(pts, 2), 2));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(endFadeUvs(pts, 2, typeof fadeEnds === 'number' ? fadeEnds : 0.55), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
@@ -271,7 +284,7 @@ function channelRibbon(points, width, profile, fadeEnds = false) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   if (fadeEnds)
     g.setAttribute('uv', new THREE.Float32BufferAttribute(
-      endFadeUvs(pts, profile.length), 2));
+      endFadeUvs(pts, profile.length, typeof fadeEnds === 'number' ? fadeEnds : 0.55), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
@@ -988,8 +1001,8 @@ export function createScene3D(container, hud) {
   const camTarget = new THREE.Vector3(0.42, 0, -2.78);
   const camPos = new THREE.Vector3(-3.7, 4.75, -6.9);
 
-  function rebuildGrooves(grooves, heroTeam) {
-    const keyStr = grooves.length + ':' + (grooves[grooves.length - 1]?.x ?? 0).toFixed(0);
+  function rebuildGrooves(grooves, heroTeam, crisp = false) {
+    const keyStr = (crisp ? 'crisp:' : '') + grooves.length + ':' + (grooves[grooves.length - 1]?.x ?? 0).toFixed(0);
     if (keyStr === grooveKey) return;
     grooveKey = keyStr;
     if (grooveGroup) { scene.remove(grooveGroup); disposeGroup(grooveGroup); }
@@ -1011,11 +1024,19 @@ export function createScene3D(container, hud) {
       const w = GROOVE_RADIUS * 2 * SCALE;
       // Shattered-ice halo around the cut: thin pale frost lip only,
       // so the saturated gold bed carries the whole read.
-      const melt = ribbon(sorted, w * 1.38, 0xcfe2f2, hot ? 0.45 : 0.30, 0.0025, true);
+      // Shot 03 (crisp): the groove is the subject, so the frost
+      // halo and pale spine that wash it out at this angle are
+      // thinned, the saturated hot channel carries it, and the
+      // end fade is short — crisp edges, no washed patch near
+      // the stones. Other views keep the safe-candidate look.
+      const melt = ribbon(sorted, w * (crisp ? 1.02 : 1.38), 0xcfe2f2,
+        crisp ? 0.06 : hot ? 0.45 : 0.30, 0.0025, crisp ? 0.18 : true);
       if (melt) grooveGroup.add(melt);
-      const channel = channelRibbon(sorted, w * 1.18, hot ? CHANNEL_HOT : CHANNEL_COLD, true);
+      const channel = channelRibbon(sorted, w * 1.18,
+        crisp ? CHANNEL_CRISP : hot ? CHANNEL_HOT : CHANNEL_COLD, crisp ? 0.18 : true);
       if (channel) grooveGroup.add(channel);
-      const spine = ribbon(sorted, w * 0.16, 0xffe98a, hot ? 0.45 : 0.30, 0.014, true);
+      const spine = ribbon(sorted, w * 0.16, 0xffe98a,
+        crisp ? 0.12 : hot ? 0.45 : 0.30, 0.014, crisp ? 0.18 : true);
       if (spine) grooveGroup.add(spine);
     }
     scene.add(grooveGroup);
@@ -1062,9 +1083,9 @@ export function createScene3D(container, hud) {
   }
 
   let predictedKey = '';
-  function rebuildPredicted(predicted, fatTube = false, dashed = false) {
+  function rebuildPredicted(predicted, fatTube = false, dashed = false, crisp = false) {
     const key = predicted && predicted.length
-      ? `${dashed}:${predicted.length}:` + predicted
+      ? `${dashed}:${crisp}:${predicted.length}:` + predicted
           .filter((_, i) => i % 6 === 0)
           .map((pt) => `${pt.x.toFixed(0)},${pt.y.toFixed(0)}`).join(';')
       : '0';
@@ -1075,7 +1096,7 @@ export function createScene3D(container, hud) {
     if (dashed) {
       // Intended path, fat red dashes (same language as the cover's
       // no-groove ghost), ending in a ring where it was headed.
-      predictedLine = dashedRibbon(predicted, 0.09, 0xd92b2b, 0.030, false);
+      predictedLine = dashedRibbon(predicted, crisp ? 0.115 : 0.09, crisp ? 0xb01010 : 0xd92b2b, 0.030, false);
       const e = toWorld(predicted[predicted.length - 1].x,
         predicted[predicted.length - 1].y);
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.30, 0.40, 40),
@@ -1237,9 +1258,9 @@ export function createScene3D(container, hud) {
         aimLockDot.visible = false;
       }
     } else { aimRing.visible = false; aimLockDot.visible = false; }
-    rebuildGrooves(grooves || [], heroTeam);
+    rebuildGrooves(grooves || [], heroTeam, view === 'groove');
     rebuildTrail(state.trail, !!state.feedback || view === 'groove', state.trailColor, view === 'groove', view === 'cover');
-    rebuildPredicted(state.predicted, !!state.aim || view === 'top', !!state.predictedDashed);
+    rebuildPredicted(state.predicted, !!state.aim || view === 'top', !!state.predictedDashed, view === 'groove');
     rebuildGhost(state.ghost, hero);
     rebuildLeavePath(state.leavePath);
     rebuildCounting(state.counting);
