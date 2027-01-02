@@ -133,7 +133,7 @@ function branchesOf(snap) {
   };
 }
 
-// LAST STONE PLAN: the three calls the skip weighed for the final
+// OPTIONS BEFORE THE THROW: the three calls the skip weighed for the final
 // stone, each re-simulated from release through the real physics
 // (throwStone on clones of the resting stones + grooves as they lie).
 // Draw = swept to the button; tap = soft hit on the shot stone

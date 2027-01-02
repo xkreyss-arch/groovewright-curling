@@ -88,27 +88,42 @@ function canvasTexture(w, h, draw) {
   return tex;
 }
 
-// End taper for the groove: width ramps smoothly to a point over
-// the first/last stretch of arc length, so a carved groove fades
-// into the sheet instead of ending in a hard rectangle.
-function taperScales(pts) {
+// Short smooth alpha fade at both ends of a groove ribbon: the
+// safe-candidate groove geometry/material below is restored exactly
+// (full width, blunt ends — no pointed taper, no frayed strands);
+// the ONLY addition is this fade, carried in uv.x (0 at either end,
+// 1 once a short stretch in) times a black-to-white alphaMap.
+let endFadeTex = null;
+function endFadeUvs(pts, vertsPerPt) {
+  if (!endFadeTex) {
+    endFadeTex = canvasTexture(256, 1, (ctx, w, h) => {
+      const grad = ctx.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, '#000000');
+      grad.addColorStop(1, '#ffffff');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    });
+  }
   const cum = [0];
   for (let i = 1; i < pts.length; i++)
     cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
   const total = cum[cum.length - 1] || 1;
-  const ramp = Math.min(1.05, total * 0.16);
-  return cum.map((d) => {
-    const e = Math.min(d, total - d) / ramp;
-    const k = Math.max(0, Math.min(1, e));
-    return 0.04 + 0.96 * (k * k * (3 - 2 * k));
-  });
+  const fadeLen = Math.min(0.55, total * 0.18);
+  const uv = [];
+  for (const d of cum) {
+    const k = Math.max(0, Math.min(1, Math.min(d, total - d) / fadeLen));
+    const u = k * k * (3 - 2 * k);
+    for (let v = 0; v < vertsPerPt; v++) uv.push(u, 0.5);
+  }
+  return uv;
 }
 
 // Flat ribbon following 2D game points, laid on the ice.
-function ribbon(points, width, color, opacity, y, taper = false) {
+// (safe-candidate geometry/material; fadeEnds adds only the alpha
+// fade above, never a width change.)
+function ribbon(points, width, color, opacity, y, fadeEnds = false) {
   if (!points || points.length < 2) return null;
   const pts = points.map((p) => toWorld(p.x, p.y));
-  const scales = taper ? taperScales(pts) : null;
   const pos = [];
   const idx = [];
   for (let i = 0; i < pts.length; i++) {
@@ -116,9 +131,8 @@ function ribbon(points, width, color, opacity, y, taper = false) {
     const dx = b.x - a.x, dz = b.z - a.z;
     const len = Math.hypot(dx, dz) || 1;
     const nx = -dz / len, nz = dx / len;
-    const hw = width / 2 * (scales ? scales[i] : 1);
-    pos.push(pts[i].x + nx * hw, y, pts[i].z + nz * hw);
-    pos.push(pts[i].x - nx * hw, y, pts[i].z - nz * hw);
+    pos.push(pts[i].x + nx * width / 2, y, pts[i].z + nz * width / 2);
+    pos.push(pts[i].x - nx * width / 2, y, pts[i].z - nz * width / 2);
     if (i > 0) {
       const q = (i - 1) * 2;
       idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
@@ -126,11 +140,14 @@ function ribbon(points, width, color, opacity, y, taper = false) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  if (fadeEnds)
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(endFadeUvs(pts, 2), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    color, transparent: opacity < 1, opacity, roughness: 0.55,
-    metalness: 0.15, depthWrite: opacity >= 1,
+    color, transparent: opacity < 1 || fadeEnds, opacity, roughness: 0.55,
+    metalness: 0.15, depthWrite: opacity >= 1 && !fadeEnds,
+    alphaMap: fadeEnds ? endFadeTex : null,
     polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
   }));
   m.receiveShadow = true;
@@ -211,13 +228,56 @@ function sprayAt(x, y, count, spread, seed, size = 0.0135) {
   }));
 }
 
+// Cover-only ice-chip fan at a broom head: a clearly visible fan
+// of flat white ice shards kicked back and outward from the pad,
+// readable at 768x432 and clean in the game's graphic style (tiny
+// point sprites read as dirt). Shards lie low on the ice behind
+// the pad, never over faces, stones or labels. Seeded.
+function chipFan(x, y, side, seed) {
+  const pos = [], col = [];
+  const c = new THREE.Color();
+  let s = seed >>> 0 || 1;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  for (let i = 0; i < 34; i++) {
+    // Direction: backward (-x) fanning outward to the pad's side.
+    const ang = Math.PI + side * (0.08 + rnd() * 0.85);
+    const dx = Math.cos(ang), dy = Math.sin(ang);
+    const dist = 8 + Math.pow(rnd(), 0.8) * 62;
+    const cx = x + dx * dist, cy = y + dy * dist;
+    const len = 13 + rnd() * 26, wid = 3.2 + rnd() * 4.2;
+    const tip = toWorld(cx + dx * len / 2, cy + dy * len / 2);
+    const bl = toWorld(cx - dx * len / 2 - dy * wid, cy - dy * len / 2 + dx * wid);
+    const br = toWorld(cx - dx * len / 2 + dy * wid, cy - dy * len / 2 - dx * wid);
+    const h = 0.024 + rnd() * 0.02;
+    // Pale-blue shadow shard offset under each chip so white chips
+    // still read on white ice.
+    const sh = toWorld(4, 4), org = toWorld(0, 0);
+    const ox = sh.x - org.x, oz = sh.z - org.z;
+    pos.push(tip.x + ox, h - 0.004, tip.z + oz,
+             bl.x + ox, h - 0.004, bl.z + oz,
+             br.x + ox, h - 0.004, br.z + oz);
+    c.setHex(0x8fb8d8);
+    for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
+    pos.push(tip.x, h, tip.z, bl.x, h, bl.z, br.x, h, br.z);
+    c.setHex(i % 3 === 0 ? 0xcfe6f7 : 0xffffff);
+    for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: 0.96,
+    depthWrite: false, side: THREE.DoubleSide,
+  }));
+}
+
 // Groove as a channel carved into the ice: a profiled ribbon whose
 // rim crest catches light, inner walls fall into shadow and the bed
 // glows bright gold — never a flat tan road.
-function channelRibbon(points, width, profile, taper = false) {
+function channelRibbon(points, width, profile, fadeEnds = false) {
   if (!points || points.length < 2) return null;
   const pts = points.map((p) => toWorld(p.x, p.y));
-  const scales = taper ? taperScales(pts) : null;
   const pos = [], col = [], idx = [];
   const c = new THREE.Color();
   for (let i = 0; i < pts.length; i++) {
@@ -226,7 +286,7 @@ function channelRibbon(points, width, profile, taper = false) {
     const len = Math.hypot(dx, dz) || 1;
     const nx = -dz / len, nz = dx / len;
     for (const [frac, y, hex] of profile) {
-      pos.push(pts[i].x + nx * frac * width * (scales ? scales[i] : 1), y * (scales ? 0.35 + 0.65 * scales[i] : 1), pts[i].z + nz * frac * width * (scales ? scales[i] : 1));
+      pos.push(pts[i].x + nx * frac * width, y, pts[i].z + nz * frac * width);
       c.setHex(hex); col.push(c.r, c.g, c.b);
     }
     if (i > 0) {
@@ -240,11 +300,16 @@ function channelRibbon(points, width, profile, taper = false) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  if (fadeEnds)
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(
+      endFadeUvs(pts, profile.length), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: 0.28, metalness: 0.25,
     emissive: 0xa86e00, emissiveIntensity: 0.38,
+    transparent: fadeEnds, depthWrite: !fadeEnds,
+    alphaMap: fadeEnds ? endFadeTex : null,
     polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
   }));
   m.receiveShadow = true;
@@ -294,7 +359,7 @@ function disposeGroup(group) {
   group.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material])
-      .forEach((m) => { if (m.map && m.map !== shardTex && m.map !== burstTex) m.map.dispose(); m.dispose(); });
+      .forEach((m) => { if (m.map && m.map !== shardTex && m.map !== burstTex ) m.map.dispose(); m.dispose(); });
   });
 }
 
@@ -960,63 +1025,37 @@ export function createScene3D(container, hud) {
     grooveKey = keyStr;
     if (grooveGroup) { scene.remove(grooveGroup); disposeGroup(grooveGroup); }
     grooveGroup = new THREE.Group();
-    // One drawn channel per team: every carve that team cut this
-    // end, merged into a single centreline (points binned by x,
-    // y averaged). Drawing each carve as its own channel stacked
-    // five offset ribbons whose rim crests read as loose strands;
-    // the merged bed uses the safe-candidate profile/material
-    // exactly, with no spikes or strands. Physics still steers on
-    // the raw carve points — only the drawn bed is merged.
-    const byTeam = new Map();
+    // Groove geometry/material restored exactly from tag
+    // safe-candidate (per-carve ribbons: melt halo, channel, spine
+    // at the safe widths/opacities/colours). The only addition is
+    // the short smooth alpha fade at both ends (fadeEnds=true) —
+    // no width taper, so no frayed pointed strands.
+    const bySrc = new Map();
     for (const g of grooves) {
-      if (!byTeam.has(g.team)) byTeam.set(g.team, []);
-      byTeam.get(g.team).push(g);
+      if (!bySrc.has(g.src)) bySrc.set(g.src, { team: g.team, pts: [] });
+      bySrc.get(g.src).pts.push(g);
     }
-    for (const [team, pts] of [...byTeam.entries()]
-      .sort((a, b) => (a[0] === heroTeam) - (b[0] === heroTeam))) {
-      const bins = new Map();
-      for (const pt of pts) {
-        const k = Math.round(pt.x / 18);
-        const bin = bins.get(k) || { x: 0, y: 0, n: 0 };
-        bin.x += pt.x; bin.y += pt.y; bin.n += 1;
-        bins.set(k, bin);
-      }
-      const raw = [...bins.values()]
-        .map((b) => ({ x: b.x / b.n, y: b.y / b.n }))
-        .sort((a, b) => a.x - b.x);
-      // Smooth the carved centreline (two moving-average passes,
-      // ends pinned): the safe-candidate channel profile/material
-      // below is unchanged, but no spike or strand survives where
-      // successive carve points jittered. Physics still steers on
-      // the raw points; this only cleans the drawn bed.
-      let sorted = raw;
-      for (let pass = 0; pass < 2; pass++) {
-        sorted = sorted.map((pt, i) => {
-          if (i === 0 || i === sorted.length - 1) return pt;
-          const a = sorted[i - 1], b = sorted[i + 1];
-          return { ...pt, x: (a.x + 2 * pt.x + b.x) / 4,
-                   y: (a.y + 2 * pt.y + b.y) / 4 };
-        });
-      }
+    for (const { team, pts } of bySrc.values()) {
+      const sorted = [...pts].sort((a, b) => a.x - b.x)
+        .filter((_, i) => i % 2 === 0 || i === pts.length - 1);
       const hot = team === heroTeam;
       const w = GROOVE_RADIUS * 2 * SCALE;
       // Shattered-ice halo around the cut: thin pale frost lip only,
       // so the saturated gold bed carries the whole read.
-      const melt = ribbon(sorted, w * 1.16, 0xdcecf6, hot ? 0.16 : 0.10, 0.0025, true);
+      const melt = ribbon(sorted, w * 1.38, 0xcfe2f2, hot ? 0.45 : 0.30, 0.0025, true);
       if (melt) grooveGroup.add(melt);
       const channel = channelRibbon(sorted, w * 1.18, hot ? CHANNEL_HOT : CHANNEL_COLD, true);
       if (channel) grooveGroup.add(channel);
-      // No spine ribbon: a bright strand down the middle read as a
-      // loose thread over the bed. The channel profile alone (the
-      // safe-candidate material/geometry) carries the groove.
+      const spine = ribbon(sorted, w * 0.16, 0xffe98a, hot ? 0.45 : 0.30, 0.014, true);
+      if (spine) grooveGroup.add(spine);
     }
     scene.add(grooveGroup);
   }
 
   let trailKey = '';
-  function rebuildTrail(trail, highlight = false, colorHex = 0xd92b2b, lineOnly = false) {
+  function rebuildTrail(trail, highlight = false, colorHex = 0xd92b2b, lineOnly = false, coverFx = false) {
     const key = trail && trail.length
-      ? `${highlight}:${colorHex}:${lineOnly}:${trail.length >> 1}:${trail[trail.length - 1].x.toFixed(0)}` : '0';
+      ? `${highlight}:${colorHex}:${lineOnly}:${coverFx}:${trail.length >> 1}:${trail[trail.length - 1].x.toFixed(0)}` : '0';
     if (key === trailKey) return;
     trailKey = key;
     if (trailGroup) { scene.remove(trailGroup); disposeGroup(trailGroup); }
@@ -1031,10 +1070,20 @@ export function createScene3D(container, hud) {
       if (core) trailGroup.add(core);
       // Thin frost trail: a narrow bright wake on the ice directly
       // behind the moving stone, over the last stretch of its path.
-      const wake = pts.slice(Math.max(0, pts.length - 26));
+      // Cover only: short, wide and near-opaque white so it reads
+      // at 768x432 over the gold groove, stopping short of the
+      // stone itself so it never covers it.
+      const wake = coverFx
+        ? pts.slice(Math.max(0, pts.length - 17), Math.max(2, pts.length - 3))
+        : pts.slice(Math.max(0, pts.length - 26));
       const frost = wake.length > 1
-        ? ribbon(wake, 0.22, 0xffffff, 0.60, 0.019, true) : null;
+        ? ribbon(wake, coverFx ? 0.58 : 0.22, 0xffffff,
+            coverFx ? 0.90 : 0.60, 0.019, true) : null;
       if (frost) trailGroup.add(frost);
+      if (coverFx && wake.length > 1) {
+        const frostCore = ribbon(wake, 0.32, 0xffffff, 1.0, 0.021, true);
+        if (frostCore) trailGroup.add(frostCore);
+      }
       if (highlight && pts.length > 2) {
         // The path taken, unmissable: a red tube over the ribbon.
         const wp = pts.map((pt) => { const v = toWorld(pt.x, pt.y); v.y = 0.05; return v; });
@@ -1129,7 +1178,7 @@ export function createScene3D(container, hud) {
     const struckBucket = state.struck && state.struck.trail
       ? state.struck.trail.length >> 1 : 0;
     const key = heroBucket + '|' + struckBucket + '|' +
-      (state.sweeping ? 1 : 0);
+      (state.sweeping ? 1 : 0) + '|' + (state.view || '');
     if (key === fxKey) return;
     fxKey = key;
     if (fxGroup) { scene.remove(fxGroup); disposeGroup(fxGroup); }
@@ -1138,8 +1187,15 @@ export function createScene3D(container, hud) {
     if (hero && Math.hypot(hero.vx || 0, hero.vy || 0) > 20) {
       // Ice spray off the stone and off both broom pads flanking it.
       fxGroup.add(sprayAt(hero.x - 26, hero.y, 72, 46, 12345));
-      fxGroup.add(sprayAt(hero.x + 55, hero.y - 48, 90, 42, 6789));
-      fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 90, 42, 24680));
+      if (state.view === 'cover') {
+        // Cover only: a clearly visible fan of ice chips at each
+        // broom head (the fine spray was invisible in the export).
+        fxGroup.add(chipFan(hero.x + 55, hero.y - 48, -1, 6789));
+        fxGroup.add(chipFan(hero.x + 55, hero.y + 48, 1, 24680));
+      } else {
+        fxGroup.add(sprayAt(hero.x + 55, hero.y - 48, 90, 42, 6789));
+        fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 90, 42, 24680));
+      }
     }
     if (struck && struck.trail && struck.trail.length > 1) {
       // One flat streak on the ice from the impact point to the
@@ -1225,7 +1281,7 @@ export function createScene3D(container, hud) {
       }
     } else { aimRing.visible = false; aimLockDot.visible = false; }
     rebuildGrooves(grooves || [], heroTeam);
-    rebuildTrail(state.trail, !!state.feedback || view === 'groove', state.trailColor, view === 'groove');
+    rebuildTrail(state.trail, !!state.feedback || view === 'groove', state.trailColor, view === 'groove', view === 'cover');
     rebuildPredicted(state.predicted, !!state.aim || view === 'top', !!state.predictedDashed);
     rebuildGhost(state.ghost, hero);
     rebuildLeavePath(state.leavePath);
@@ -1701,14 +1757,14 @@ export function createScene3D(container, hud) {
         `<div class="hud-charges">CARVE CHARGES LEFT: EMBER ${m.charges.red}/3 · FJORD ${m.charges.blue}/3</div>` +
         (state.status ? `<div class="hud-status">${state.status}</div>` : '');
       if (branches && state.plan) {
-        // LAST STONE PLAN: three calls, each simulated from release
+        // OPTIONS BEFORE THE THROW: three calls, each simulated from release
         // through the real physics (main.js), with the LEAVE IT /
         // SWEEP IT decision merged into the same panel — the old
         // separate decision panels are gone, nothing duplicated.
         hud.decision.style.display = '';
         hud.decision.classList.add('plan-panel');
         hud.decision.innerHTML =
-          `<div class="plan-title">LAST STONE PLAN <span>simulated</span></div>` +
+          `<div class="plan-title">OPTIONS BEFORE THE THROW <span>simulated</span></div>` +
           state.plan.map((r) =>
             `<div class="plan-row"><b>${r.name}</b><span>${r.note}</span>` +
             `<em>${r.result}</em></div>`).join('') +

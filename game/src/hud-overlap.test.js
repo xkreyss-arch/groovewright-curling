@@ -209,7 +209,7 @@ for (const shot of SHOTS) {
           .test(readout.text), 'groove: bend readout with metres');
       }
       if (shot === 'cover') {
-        // Final round density: minimap top-right, LAST STONE PLAN
+        // Final round density: minimap top-right, OPTIONS BEFORE THE THROW
         // with 3 simulated options and LEAVE/SWEEP merged once,
         // compact shot bar above the inventory strip.
         const mm = boxes.find((b) => b.id === 'hud-minimap');
@@ -217,7 +217,7 @@ for (const shot of SHOTS) {
           'cover: minimap top-right');
         const plan = boxes.find((b) => b.id === 'hud-decision');
         assert.ok(plan, 'cover: plan panel present');
-        for (const word of ['LAST STONE PLAN', 'DRAW', 'TAP', 'TAKEOUT'])
+        for (const word of ['OPTIONS BEFORE THE THROW', 'DRAW', 'TAP', 'TAKEOUT'])
           assert.ok(plan.text.includes(word), `cover: plan has ${word}`);
         assert.equal(plan.text.split('LEAVE IT').length - 1, 1,
           'cover: LEAVE IT exactly once (merged, no duplicate)');
