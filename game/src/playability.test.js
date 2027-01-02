@@ -34,12 +34,15 @@ test('2 delivery: about 2.5s crouch push slide release, both teams', () => {
     'aim camera low behind hack, whole thrower');
 });
 
-test('3 stone centred, sweepers beside/ahead never in the way', () => {
+test('3 stone centred, sweepers beside never in the way', () => {
   assert.ok(scene.includes('the moving stone is the centre of the frame'));
-  assert.ok(scene.includes('heroPos.x + side * 1.08'),
+  // Task 2 item 5: live sweepers wider and level with the stone so
+  // they never block the house or moving stone; cover keeps gold.
+  assert.ok(scene.includes('heroPos.x + side * liveWide'),
     'sweepers beside the stone');
-  assert.ok(scene.includes('heroPos.z + 0.42'),
-    'sweepers ahead of the stone, camera behind');
+  assert.ok(scene.includes('heroPos.z + liveAhead'),
+    'sweepers level with the stone in live play');
+  assert.ok(scene.includes('never blocking it or the house'));
 });
 
 test('4 miss feedback: path, target, computed reason, RETRY', () => {

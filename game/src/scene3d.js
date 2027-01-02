@@ -1540,10 +1540,13 @@ export function createScene3D(container, hud) {
       // faces show (shotCam turn); live sweeping keeps the old yaw.
       const ry = side * -0.16 +
         (state.view === 'cover' ? (shotCamFor(state)?.turn || 0) : 0);
-      // Beside and slightly AHEAD of the stone: the follow camera is
-      // behind the stone, so a sweeper ahead of it can never stand
-      // between the camera and the stone.
-      p.mesh.position.set(heroPos.x + side * 1.08, 0, heroPos.z + 0.42);
+      // Beside the stone, never blocking it or the house: dossier
+      // cover keeps gold framing; live gameplay sweepers stand wider
+      // and level with the stone (not ahead toward the house), so the
+      // follow camera always sees stone + house between them.
+      const liveWide = state.shotCam ? 1.08 : 1.28;
+      const liveAhead = state.shotCam ? 0.42 : 0.10;
+      p.mesh.position.set(heroPos.x + side * liveWide, 0, heroPos.z + liveAhead);
       p.mesh.rotation.y = ry;
       p.setExpression('strain');
       // Cover shot only: heads lift toward the camera so eyes and
