@@ -46,6 +46,7 @@ const hud = {
   banner: document.getElementById('hud-banner'),
   grooveTag: document.getElementById('hud-groove-tag'),
   ghostTag: document.getElementById('hud-ghost-tag'),
+  notes: [0, 1, 2, 3].map((i) => document.getElementById(`hud-note-${i}`)),
   inventory: document.getElementById('hud-inventory'),
   controls: document.getElementById('hud-controls'),
 };
@@ -154,7 +155,11 @@ function drawShot3D(kind, snap, t) {
   const base = {
     m, stones: snap.stones, grooves: snap.grooves, hero,
     trail: snap.lastTrail ?? [], struck: snap.struck ?? null,
-    sweeping: true, inventory: INVENTORY,
+    sweeping: true,
+    // Cover carries no inventory strip over the empty ice: the
+    // decision, groove label and control bar are its HUD. The
+    // other three shots keep the strip.
+    inventory: kind === 'cover' ? '' : INVENTORY,
   };
   if (kind === 'cover' || kind === 'topdown') {
     // End 8, last stone, 5–5: the groove label is true in physics.js
@@ -162,16 +167,42 @@ function drawShot3D(kind, snap, t) {
     // the ghost ends short-left of the house, so it misses.
     const redGroove = snap.grooves.filter((gr) => gr.team === 'red');
     const tagAt = redGroove[Math.floor(redGroove.length * 0.20)] || null;
+    // Top-down is the information shot: which stones count right
+    // now, how far the shot stone and the last stone sit from the
+    // button, and where each choice sends the stone — every number
+    // computed from this state (scoreEnd + branch simulations),
+    // distances in metres at the sheet's own scale (house radius
+    // 152px = 1.83m).
+    const metres = (px) => (px * 1.83 / HOUSE.r12).toFixed(2);
+    const distButton = (s) => Math.hypot(s.x - HOUSE.x, s.y - HOUSE.y);
+    const countingNow = scoreEnd(snap.stones);
+    const shotStone = countingNow.counting[0] || null;
+    const sweepTrail = branchTrail(snap, true);
+    const leaveTrail = branchTrail(snap, false);
+    const annotations = kind === 'topdown' && shotStone ? [
+      { text: `${NAMES[countingNow.team]} COUNTS ${countingNow.points} · ` +
+          `${metres(distButton(shotStone))} m TO BUTTON`,
+        at: shotStone, dx: 30, dy: -86 },
+      { text: `LAST STONE · ${metres(distButton(hero))} m TO BUTTON`,
+        at: hero, dx: -170, dy: -104 },
+      { text: `SWEEP IT: ${branchLabel(snap.sweepBranch, isLastStoneOfMatch(m))}`,
+        at: sweepTrail[sweepTrail.length - 1], dx: -30, dy: 112 },
+      { text: `LEAVE IT: ${branchLabel(snap.leaveBranch, isLastStoneOfMatch(m))}`,
+        at: leaveTrail[leaveTrail.length - 1], dx: -60, dy: -84 },
+    ] : null;
     s3.render({
       ...base,
       view: kind === 'cover' ? 'cover' : 'top',
-      predicted: branchTrail(snap, true),
+      predicted: sweepTrail,
+      leavePath: kind === 'topdown' ? leaveTrail : null,
+      counting: kind === 'topdown' ? countingNow.counting : null,
+      annotations,
       ghost: snap.ghostTrail ?? [],
       branches: kind === 'cover' ? {
         leave: branchLabel(snap.leaveBranch, isLastStoneOfMatch(m)),
         sweep: branchLabel(snap.sweepBranch, isLastStoneOfMatch(m)),
       } : null,
-      shout: kind === 'cover' ? 'HURRY HARD!' : '',
+      shout: '', // SWEEP IT already says it; no pill over the skip's head
       phaseLabel: 'END 8 OF 8 · LAST STONE',
       status: `TIED ${m.score.red}–${m.score.blue} · FJORD LIES SHOT · EMBER HAMMER, LAST STONE`,
       grooveTag: kind === 'cover'

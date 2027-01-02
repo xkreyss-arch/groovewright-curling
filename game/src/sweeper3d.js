@@ -27,8 +27,8 @@ const C = {
   jacketDark: new THREE.Color(0x7d1218),
   stripe: new THREE.Color(0xf2f5f9),
   stripeWhite: new THREE.Color(0xf2f5f9),
-  trousers: new THREE.Color(0x1a1d23),
-  trousersHi: new THREE.Color(0x2c3038),
+  trousers: new THREE.Color(0x272c36),
+  trousersHi: new THREE.Color(0x3d4452),
   skin: new THREE.Color(0xf2c491),
   skinShadow: new THREE.Color(0xe0aa72),
   hair: new THREE.Color(0x2b1c12),
@@ -202,35 +202,64 @@ class LoftBuilder {
 const frontness = (theta) => -Math.sin(theta);
 const sideness = (theta) => Math.abs(Math.cos(theta));
 
-function jacketColor(theta) {
+// Cloth, not paint: loose team kit reads through fold shading —
+// soft vertical creases darken the jacket and trousers where the
+// fabric hangs, a wide zip and side panels break the torso up, and
+// no surface is one flat doll colour. Fold phase is fixed in bind
+// space, so the creases travel with the cloth when bones bend.
+const foldShade = (theta, waves, depth) =>
+  1 - depth * Math.max(0, Math.sin(theta * waves + 0.7)) ** 3;
+const shaded = (base, k) => base.clone().multiplyScalar(k);
+function jacketColor(theta, t, ft, v) {
   const f = frontness(theta);
-  if (f > 0.997) return C.stripe;
-  return f < -0.55 ? C.jacketDark : C.jacket;
+  if (sideness(theta) > 0.93) return shaded(C.jacketDark, foldShade(theta, 9, 0.18));
+  const base = f < -0.55 ? C.jacketDark : C.jacket;
+  return shaded(base, foldShade(theta, 9, 0.22));
 }
-// Sleeves: plain jacket, one thin cuff band near the wrist (t along arm).
-const sleeveColor = (theta, t) => (t > 0.86 && t < 0.92 ? C.stripeWhite : jacketColor(theta));
-const trouserColor = (theta) => (frontness(theta) > 0.6 ? C.trousersHi : C.trousers);
+// Sleeves: loose jacket cloth with the same folds, a white cuff
+// band and a darker elbow crease where the arm bends.
+const sleeveColor = (theta, t, ft, v) => {
+  if (t > 0.84 && t < 0.90) return C.stripeWhite;
+  if (t > 0.52 && t < 0.60) return shaded(C.jacketDark, foldShade(theta, 7, 0.2));
+  return jacketColor(theta, t, ft, v);
+};
+const trouserColor = (theta) => {
+  const crease = frontness(theta) > 0.965 ? 1.35 : 1; // pressed front crease
+  const base = frontness(theta) > 0.6 ? C.trousersHi : C.trousers;
+  return shaded(base, foldShade(theta, 8, 0.30) * crease);
+};
 const skinColor = (theta) => (frontness(theta) < -0.4 ? C.skinShadow : C.skin);
-const gloveColor = () => C.glove;
+// A real hand on the shaft, not a black ball: skin with three dark
+// finger grooves across the fist where the fingers wrap the grip.
+const handColor = (theta, t) => {
+  const groove = [0.885, 0.925, 0.965].some((g) => Math.abs(t - g) < 0.012);
+  return groove ? shaded(C.skin, 0.62) : C.skin;
+};
 
 // ---------------------------------------------------------------- the body
 function buildBodyGeometry() {
   const L = new LoftBuilder();
   const J = JOINTS;
 
-  // Torso: pelvis -> waist -> chest -> shoulder line -> collar, one loft.
+  // Torso: pelvis -> waist -> chest -> shoulder line -> collar, one
+  // loft. A LOOSE team jacket: the hem flares over the hips, the
+  // waist hangs straight instead of cinching to the body, and the
+  // chest is padded out — cloth with air in it, not a painted torso.
+  // The hem squash ripples the bottom edge so it hangs unevenly.
+  const hemRipple = (theta) => 1 + 0.045 * Math.sin(theta * 6 + 1.2);
   L.addLoft([
-    { p: [0, 0.84, -0.15], rx: 0.138, rz: 0.102, bone: 'hips', color: trouserColor },
-    { p: [0, 0.90, -0.125], rx: 0.152, rz: 0.110, bone: 'hips', color: trouserColor },
-    { p: J.hips, rx: 0.158, rz: 0.112, bone: 'hips', color: jacketColor },
-    { p: [0, 1.01, -0.03], rx: 0.150, rz: 0.108, bone: 'spine', color: jacketColor },
-    { p: [0, 1.02, -0.02], rx: 0.155, rz: 0.112, bone: 'spine', color: jacketColor },
-    { p: J.spine, rx: 0.165, rz: 0.120, bone: 'spine', color: jacketColor },
-    { p: [0, 1.16, 0.16], rx: 0.190, rz: 0.130, bone: 'chest', color: jacketColor },
-    { p: J.chest, rx: 0.205, rz: 0.132, bone: 'chest', color: jacketColor },
-    { p: [0, 1.30, 0.335], rx: 0.185, rz: 0.115, bone: 'chest', color: jacketColor },
-    { p: [0, 1.345, 0.385], rx: 0.085, rz: 0.075, bone: 'neck', color: jacketColor },
-  ], { radial: 28, samplesPerSpan: 7 });
+    { p: [0, 0.82, -0.16], rx: 0.150, rz: 0.112, bone: 'hips', color: trouserColor },
+    { p: [0, 0.885, -0.135], rx: 0.168, rz: 0.122, bone: 'hips', color: trouserColor },
+    { p: [0, 0.94, -0.115], rx: 0.178, rz: 0.130, bone: 'hips', color: () => C.jacketDark, squash: hemRipple },
+    { p: J.hips, rx: 0.190, rz: 0.136, bone: 'hips', color: jacketColor },
+    { p: [0, 1.01, -0.03], rx: 0.182, rz: 0.132, bone: 'spine', color: jacketColor },
+    { p: [0, 1.02, -0.02], rx: 0.186, rz: 0.134, bone: 'spine', color: jacketColor },
+    { p: J.spine, rx: 0.196, rz: 0.142, bone: 'spine', color: jacketColor },
+    { p: [0, 1.16, 0.16], rx: 0.218, rz: 0.150, bone: 'chest', color: jacketColor },
+    { p: J.chest, rx: 0.230, rz: 0.150, bone: 'chest', color: jacketColor },
+    { p: [0, 1.30, 0.335], rx: 0.205, rz: 0.130, bone: 'chest', color: jacketColor },
+    { p: [0, 1.345, 0.385], rx: 0.092, rz: 0.082, bone: 'neck', color: jacketColor },
+  ], { radial: 32, samplesPerSpan: 7 });
 
   // Neck + head: one loft. Hair over top/back of the same surface, nose as
   // a radius bump, eye-socket shading painted into vertices.
@@ -262,48 +291,61 @@ function buildBodyGeometry() {
   const arm = (side) => {
     const sh = J[`shoulder${side}`], el = J[`elbow${side}`], wr = J[`wrist${side}`];
     const inward = side === 'L' ? 1 : -1;
+    // Loose sleeve: padded shoulder, cloth hanging off the upper
+    // arm, narrowing only at the cuff; then a skin hand whose fist
+    // wraps the shaft, knuckle-wide with finger grooves (handColor).
     L.addLoft([
-      { p: [sh[0] + inward * 0.10, sh[1] - 0.01, sh[2] - 0.02], rx: 0.082, rz: 0.082, bone: 'chest', color: sleeveColor },
-      { p: sh, rx: 0.078, rz: 0.080, bone: `shoulder${side}`, color: sleeveColor },
-      { p: [(sh[0] + el[0]) / 2, (sh[1] + el[1]) / 2 + 0.01, (sh[2] + el[2]) / 2], rx: 0.064, rz: 0.066, bone: `shoulder${side}`, color: sleeveColor },
-      { p: el, rx: 0.054, rz: 0.056, bone: `elbow${side}`, color: sleeveColor },
-      { p: [(el[0] + wr[0]) / 2, (el[1] + wr[1]) / 2, (el[2] + wr[2]) / 2], rx: 0.049, rz: 0.051, bone: `elbow${side}`, color: sleeveColor },
-      { p: [wr[0] + (el[0] - wr[0]) * 0.16, wr[1] + (el[1] - wr[1]) * 0.16, wr[2] + (el[2] - wr[2]) * 0.16], rx: 0.041, rz: 0.043, bone: `wrist${side}`, color: sleeveColor },
-      { p: wr, rx: 0.043, rz: 0.047, bone: `wrist${side}`, color: gloveColor },
-      { p: [wr[0] * 0.4, wr[1] - 0.055, wr[2] + 0.028], rx: 0.036, rz: 0.040, bone: `wrist${side}`, color: gloveColor },
-    ], { radial: 18, samplesPerSpan: 6 });
+      { p: [sh[0] + inward * 0.10, sh[1] - 0.01, sh[2] - 0.02], rx: 0.096, rz: 0.096, bone: 'chest', color: sleeveColor },
+      { p: sh, rx: 0.094, rz: 0.094, bone: `shoulder${side}`, color: sleeveColor },
+      { p: [(sh[0] + el[0]) / 2, (sh[1] + el[1]) / 2 + 0.01, (sh[2] + el[2]) / 2], rx: 0.080, rz: 0.082, bone: `shoulder${side}`, color: sleeveColor },
+      { p: el, rx: 0.068, rz: 0.070, bone: `elbow${side}`, color: sleeveColor },
+      { p: [(el[0] + wr[0]) / 2, (el[1] + wr[1]) / 2, (el[2] + wr[2]) / 2], rx: 0.062, rz: 0.064, bone: `elbow${side}`, color: sleeveColor },
+      { p: [wr[0] + (el[0] - wr[0]) * 0.18, wr[1] + (el[1] - wr[1]) * 0.18, wr[2] + (el[2] - wr[2]) * 0.18], rx: 0.050, rz: 0.052, bone: `wrist${side}`, color: sleeveColor },
+      { p: wr, rx: 0.048, rz: 0.052, bone: `wrist${side}`, color: handColor },
+      { p: [wr[0] * 0.4, wr[1] - 0.058, wr[2] + 0.030], rx: 0.044, rz: 0.048, bone: `wrist${side}`, color: handColor },
+      { p: [wr[0] * 0.25, wr[1] - 0.085, wr[2] + 0.012], rx: 0.034, rz: 0.038, bone: `wrist${side}`, color: handColor },
+    ], { radial: 20, samplesPerSpan: 6 });
   };
   arm('L'); arm('R');
 
   // Legs: thigh buried in pelvis -> knee -> calf -> ankle.
   const leg = (side) => {
     const th = J[`thigh${side}`], kn = J[`shin${side}`], an = J[`foot${side}`];
+    // Loose trousers: cloth off the thigh, a baggy knee, and a cuff
+    // that flares over the shoe instead of ending in a stick ankle.
+    // The knee squash bulges the front where the leg bends.
+    const kneeBulge = (theta) => 1 + 0.10 * Math.max(0, frontness(theta)) ** 4;
     L.addLoft([
-      { p: [th[0] * 0.45, th[1] + 0.06, th[2] - 0.02], rx: 0.096, rz: 0.098, bone: 'hips', color: trouserColor },
-      { p: th, rx: 0.104, rz: 0.106, bone: `thigh${side}`, color: trouserColor },
-      { p: [(th[0] + kn[0]) / 2, (th[1] + kn[1]) / 2, (th[2] + kn[2]) / 2 + 0.015], rx: 0.090, rz: 0.094, bone: `thigh${side}`, color: trouserColor },
-      { p: kn, rx: 0.070, rz: 0.074, bone: `shin${side}`, color: trouserColor },
-      { p: [(kn[0] + an[0]) / 2, (kn[1] + an[1]) / 2 + 0.02, (kn[2] + an[2]) / 2 - 0.02], rx: 0.066, rz: 0.070, bone: `shin${side}`, color: trouserColor },
-      { p: [an[0], an[1] + 0.05, an[2]], rx: 0.046, rz: 0.049, bone: `foot${side}`, color: trouserColor },
-      { p: an, rx: 0.040, rz: 0.043, bone: `foot${side}`, color: trouserColor },
-    ], { radial: 20, samplesPerSpan: 6 });
+      { p: [th[0] * 0.45, th[1] + 0.06, th[2] - 0.02], rx: 0.108, rz: 0.110, bone: 'hips', color: trouserColor },
+      { p: th, rx: 0.118, rz: 0.120, bone: `thigh${side}`, color: trouserColor },
+      { p: [(th[0] + kn[0]) / 2, (th[1] + kn[1]) / 2, (th[2] + kn[2]) / 2 + 0.015], rx: 0.104, rz: 0.108, bone: `thigh${side}`, color: trouserColor },
+      { p: kn, rx: 0.086, rz: 0.090, bone: `shin${side}`, color: trouserColor, squash: kneeBulge },
+      { p: [(kn[0] + an[0]) / 2, (kn[1] + an[1]) / 2 + 0.02, (kn[2] + an[2]) / 2 - 0.02], rx: 0.078, rz: 0.082, bone: `shin${side}`, color: trouserColor },
+      { p: [an[0], an[1] + 0.07, an[2]], rx: 0.062, rz: 0.066, bone: `foot${side}`, color: trouserColor },
+      { p: [an[0], an[1] + 0.015, an[2]], rx: 0.066, rz: 0.070, bone: `foot${side}`, color: trouserColor },
+    ], { radial: 22, samplesPerSpan: 6 });
   };
   leg('L'); leg('R');
 
   // Curling shoes: flattened heel->toe loft in the same mesh.
   const shoe = (side, heel, toe, liftToe) => {
+    // A real curling shoe: wide toe box, thick dark sole band, team
+    // swoosh on the side, laces darkening the tongue — sized like a
+    // shoe a person stands in, not a ballet slipper on a stick leg.
     const shoeColor = (theta, t, ft, v) => {
-      if (v.y < 0.028) return C.sole;
-      if (t > 0.55 && t < 0.8 && sideness(theta) > 0.8) return C.shoeAccent;
+      if (v.y < 0.034) return C.sole;
+      if (t > 0.30 && t < 0.62 && frontness(theta) > 0.75) return C.sole; // laces
+      if (t > 0.52 && t < 0.82 && sideness(theta) > 0.72) return C.shoeAccent;
+      if (t > 0.86) return C.shoeAccent; // toe cap
       return C.shoe;
     };
-    const mid = [(heel[0] + toe[0]) / 2, 0.045, (heel[2] + toe[2]) / 2];
+    const mid = [(heel[0] + toe[0]) / 2, 0.052, (heel[2] + toe[2]) / 2];
     L.addLoft([
-      { p: [heel[0], Math.max(heel[1], 0.05), heel[2]], rx: 0.046, rz: 0.052, bone: `foot${side}`, color: shoeColor },
-      { p: mid, rx: 0.050, rz: 0.045, bone: `foot${side}`, color: shoeColor },
-      { p: [toe[0], liftToe, toe[2]], rx: 0.044, rz: 0.036, bone: `foot${side}`, color: shoeColor },
-      { p: [toe[0], liftToe - 0.008, toe[2] + (toe[2] > heel[2] ? 0.045 : -0.045)], rx: 0.030, rz: 0.024, bone: `foot${side}`, color: shoeColor },
-    ], { radial: 16, samplesPerSpan: 5 });
+      { p: [heel[0], Math.max(heel[1], 0.058), heel[2]], rx: 0.056, rz: 0.060, bone: `foot${side}`, color: shoeColor },
+      { p: mid, rx: 0.060, rz: 0.052, bone: `foot${side}`, color: shoeColor },
+      { p: [toe[0], liftToe + 0.006, toe[2]], rx: 0.056, rz: 0.044, bone: `foot${side}`, color: shoeColor },
+      { p: [toe[0], liftToe - 0.004, toe[2] + (toe[2] > heel[2] ? 0.062 : -0.062)], rx: 0.040, rz: 0.032, bone: `foot${side}`, color: shoeColor },
+    ], { radial: 18, samplesPerSpan: 5 });
   };
   shoe('L', [-0.215, 0.07, 0.075], [-0.215, 0.04, 0.30], 0.038);
   shoe('R', [0.19, 0.13, -0.70], [0.19, 0.035, -0.52], 0.032);
@@ -344,20 +386,39 @@ export function buildSweeper(team = 'red', variant = 0) {
   const faceWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const mouthMat = new THREE.MeshBasicMaterial({ color: 0xd94f4f });
   const brows = [];
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: SKINS[variant % SKINS.length], roughness: 0.72 });
+  const hairMat = new THREE.MeshStandardMaterial({
+    color: HAIRS[variant % HAIRS.length], roughness: 0.92 });
+  const cheekMat = new THREE.MeshBasicMaterial({ color: 0xd9906c });
   for (const sx of [-1, 1]) {
-    const white = new THREE.Mesh(new THREE.SphereGeometry(0.031, 14, 12), faceWhite);
-    white.scale.set(1, 1.22, 0.52);
-    white.position.set(sx * 0.039, 0.016, 0.090);
+    // Human-scale eyes: whites just proud of the skin, dark pupils
+    // with the brow above — big enough to read the expression at
+    // 768px, small enough not to read as a doll's painted eyes.
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 12), faceWhite);
+    white.scale.set(1.08, 1.05, 0.52);
+    white.position.set(sx * 0.038, 0.018, 0.092);
     bones.head.add(white);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0135, 12, 10), faceDark);
-    pupil.scale.set(1, 1.28, 0.6);
-    pupil.position.set(sx * 0.039, 0.014, 0.104);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 12, 10), faceDark);
+    pupil.scale.set(1, 1.15, 0.6);
+    pupil.position.set(sx * 0.038, 0.016, 0.104);
     bones.head.add(pupil);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.010, 0.010), faceDark);
-    brow.position.set(sx * 0.039, 0.062, 0.090);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.009, 0.010), hairMat);
+    brow.position.set(sx * 0.038, 0.058, 0.092);
     brow.rotation.z = sx * -0.18;
     bones.head.add(brow);
     brows.push(brow);
+    // Ear + a fall of hair at the side under the beanie, and a
+    // cheek flush: the small asymmetries that stop a head reading
+    // as a smooth mannequin ball.
+    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.020, 10, 8), skinMat);
+    ear.scale.set(0.45, 1, 0.72);
+    ear.position.set(sx * 0.092, -0.004, 0.004);
+    bones.head.add(ear);
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.020, 10, 8), cheekMat);
+    cheek.scale.set(0.8, 0.55, 0.3);
+    cheek.position.set(sx * 0.052, -0.030, 0.082);
+    bones.head.add(cheek);
   }
   // Nose: small skin-toned bump proud of the loft, lit like skin.
   const noseMesh = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 10),
@@ -380,13 +441,18 @@ export function buildSweeper(team = 'red', variant = 0) {
       teeth.visible = true; teeth.scale.set(1.05, 1.0, 1); teeth.position.y = -0.056;
       brows[0].rotation.z = 0.42; brows[1].rotation.z = -0.42;
     } else if (kind === 'laugh') {
-      mouth.scale.set(1.12, 0.48, 0.5); mouth.position.y = -0.058;
-      teeth.visible = true; teeth.scale.set(1.05, 1.35, 1); teeth.position.y = -0.050;
-      brows[0].rotation.z = -0.10; brows[1].rotation.z = 0.10;
+      // Open joyful grin: wide mouth, teeth showing, brows up.
+      mouth.scale.set(1.34, 0.78, 0.5); mouth.position.y = -0.060;
+      teeth.visible = true; teeth.scale.set(1.25, 1.7, 1); teeth.position.y = -0.048;
+      brows[0].rotation.z = -0.22; brows[1].rotation.z = 0.22;
+      brows[0].position.y = 0.066; brows[1].position.y = 0.066;
     } else if (kind === 'down') {
-      mouth.scale.set(0.95, 0.34, 0.5); mouth.position.y = -0.064;
+      // Small flat mouth, brows slanted up in the middle: the
+      // disappointed face, readable beside the winners' grins.
+      mouth.scale.set(0.82, 0.26, 0.5); mouth.position.y = -0.066;
       teeth.visible = false;
-      brows[0].rotation.z = -0.45; brows[1].rotation.z = 0.45;
+      brows[0].rotation.z = -0.52; brows[1].rotation.z = 0.52;
+      brows[0].position.y = 0.052; brows[1].position.y = 0.052;
     } else { // shout
       mouth.scale.set(1.15, 1.25, 0.5); mouth.position.y = -0.058;
       teeth.visible = true; teeth.scale.set(1, 1, 1); teeth.position.y = -0.044;
@@ -568,8 +634,16 @@ export function buildSweeper(team = 'red', variant = 0) {
   function pose(t, broom, phase = 0, effort = 1) {
     const s = Math.sin(((t + phase) / 2) * Math.PI * 2) * effort;
     const sway = s * 0.055;
-    bones.hips.position.set(...JOINTS.hips);
-    bones.hips.rotation.set(0, 0, 0);
+    // Weight in the sweep: hips sink and shift side to side with
+    // the brush stroke, knees stay bent under the load — never a
+    // straight-legged doll gliding beside the stone.
+    bones.hips.position.set(JOINTS.hips[0] + s * 0.035,
+      JOINTS.hips[1] - 0.035 - Math.abs(s) * 0.018, JOINTS.hips[2]);
+    bones.hips.rotation.set(0.05, 0, s * 0.06);
+    bones.thighL.rotation.set(0.10, 0, 0.04);
+    bones.shinL.rotation.set(-0.16, 0, -0.02);
+    bones.thighR.rotation.set(-0.08, 0, -0.04);
+    bones.shinR.rotation.set(0.14, 0, 0.02);
     bones.spine.rotation.z = base.spine.z + s * 0.045;
     bones.chest.rotation.z = base.chest.z + s * 0.05;
     bones.chest.rotation.x = base.chest.x + Math.abs(s) * 0.02;
@@ -592,21 +666,30 @@ export function buildSweeper(team = 'red', variant = 0) {
   // shouts over a planted broom, winners hoist it overhead two-handed.
   function stand(t, kind = 'watch', broom = null) {
     const breathe = Math.sin(t * 1.6) * 0.012;
-    bones.hips.position.set(0, 1.00, -0.04);
-    bones.hips.rotation.set(0.04, 0, 0);
-    bones.spine.rotation.set(-0.42 + breathe, 0, 0);
+    // Athletic stance in every standing pose: hips dropped, weight
+    // shifted onto one leg, both knees bent, feet planted wide —
+    // a player ready to move, not a doll on a stand.
+    bones.hips.position.set(0.045, 0.955, -0.04);
+    bones.hips.rotation.set(0.06, 0, 0.055);
+    bones.spine.rotation.set(-0.42 + breathe, 0, -0.03);
     bones.chest.rotation.set(-0.30, kind === 'skip' ? -0.18 : 0.08, 0);
     bones.neck.rotation.set(-0.24, 0, 0);
     bones.head.rotation.set(kind === 'skip' ? -0.18 : -0.04, kind === 'skip' ? 0.10 : -0.38, 0);
-    bones.thighL.rotation.set(0.48, 0, 0.05);
-    bones.shinL.rotation.set(-0.22, 0, -0.02);
-    bones.footL.rotation.set(-0.10, 0, 0);
-    bones.thighR.rotation.set(-0.38, 0, -0.05);
-    bones.shinR.rotation.set(0.30, 0, 0.02);
-    bones.footR.rotation.set(0.12, 0, 0);
+    bones.thighL.rotation.set(0.58, 0, 0.11);
+    bones.shinL.rotation.set(-0.42, 0, -0.05);
+    bones.footL.rotation.set(-0.16, 0, 0);
+    bones.thighR.rotation.set(-0.30, 0, -0.13);
+    bones.shinR.rotation.set(0.48, 0, 0.06);
+    bones.footR.rotation.set(0.10, 0, 0);
     if (kind === 'celebrate') {
+      // Winners bounce on bent knees, weight through both feet.
       const bounce = Math.abs(Math.sin(t * 4.4)) * 0.05;
-      bones.hips.position.y = 1.00 + bounce;
+      bones.hips.position.set(0, 0.965 + bounce, -0.04);
+      bones.hips.rotation.set(0.04, 0, 0);
+      bones.thighL.rotation.set(0.62, 0, 0.16);
+      bones.shinL.rotation.set(-0.52, 0, -0.08);
+      bones.thighR.rotation.set(-0.34, 0, -0.18);
+      bones.shinR.rotation.set(0.58, 0, 0.09);
       bones.spine.rotation.x = -0.50 + breathe;
       bones.chest.rotation.x = -0.38;
       bones.neck.rotation.x = -0.34;
@@ -618,12 +701,29 @@ export function buildSweeper(team = 'red', variant = 0) {
       };
       gripBoth(spec, broom, [0, 0.35, 1]);
     } else if (kind === 'down') {
-      // Disappointment: shoulders drop, head bows, broom rests low.
-      bones.hips.position.y = 0.94;
-      bones.spine.rotation.x = -0.18 + breathe;
-      bones.chest.rotation.x = -0.12;
-      bones.neck.rotation.x = 0.34;
-      bones.head.rotation.set(0.42, -0.20, 0);
+      // Disappointment with weight in it: hips sink, knees soften,
+      // shoulders drop, head bows, broom rests low and heavy.
+      bones.hips.position.set(-0.03, 0.915, -0.03);
+      bones.hips.rotation.set(0.10, 0, -0.04);
+      bones.spine.rotation.x = -0.14 + breathe;
+      bones.chest.rotation.x = -0.08;
+      bones.neck.rotation.x = 0.38;
+      bones.head.rotation.set(0.48, -0.20, 0.06);
+      gripBoth(GRIPS.watch, broom);
+    } else if (kind === 'topstand') {
+      // Seen from directly above: spine fully upright so the body
+      // projects as head-and-shoulders over planted feet, never as
+      // a figure lying along the ice. Knees keep a soft bend.
+      bones.hips.position.set(0.02, 0.985, -0.05);
+      bones.hips.rotation.set(0.02, 0, 0.03);
+      bones.spine.rotation.set(-0.60 + breathe, 0, 0);
+      bones.chest.rotation.set(-0.44, 0.05, 0);
+      bones.neck.rotation.set(-0.30, 0, 0);
+      bones.head.rotation.set(-0.10, -0.30, 0);
+      bones.thighL.rotation.set(0.42, 0, 0.09);
+      bones.shinL.rotation.set(-0.30, 0, -0.04);
+      bones.thighR.rotation.set(-0.22, 0, -0.11);
+      bones.shinR.rotation.set(0.34, 0, 0.05);
       gripBoth(GRIPS.watch, broom);
     } else if (kind === 'skip') {
       gripBoth(GRIPS.skip, broom);

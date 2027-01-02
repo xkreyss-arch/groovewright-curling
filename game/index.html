@@ -108,6 +108,11 @@
     padding: 8px 14px; border-radius: 9px; text-align: center;
     white-space: pre-line; }
   #hud-ghost-tag { background: #d92b2b; color: #fff; border: 2px solid #fff; }
+  .hud-note { font-size: 15px; padding: 6px 12px; border: 2px solid #fff; }
+  .note-count { background: #14335e; color: #ffd34d; }
+  .note-dist { background: rgba(10,28,52,.92); color: #fff; }
+  .note-sweep { background: #b01e24; color: #fff; }
+  .note-leave { background: #e8eef5; color: #14335e; border-color: #14335e; }
   #hud-inventory { right: 18px; bottom: 82px; padding: 8px 14px; border-radius: 8px;
     background: rgba(10, 28, 52, 0.88); font-size: 14px; font-weight: 900;
     letter-spacing: .09em; color: #ffd34d; white-space: nowrap; }
@@ -269,6 +274,12 @@
   <div class="hud" id="hud-banner" style="display:none"></div>
   <div class="hud hud-tag" id="hud-groove-tag" style="display:none"></div>
   <div class="hud hud-tag" id="hud-ghost-tag" style="display:none"></div>
+  <!-- Top-down information tags: counting stones, distances to the
+       button and both predicted outcomes, pinned to the ice. -->
+  <div class="hud hud-tag hud-note note-count" id="hud-note-0" style="display:none"></div>
+  <div class="hud hud-tag hud-note note-dist" id="hud-note-1" style="display:none"></div>
+  <div class="hud hud-tag hud-note note-sweep" id="hud-note-2" style="display:none"></div>
+  <div class="hud hud-tag hud-note note-leave" id="hud-note-3" style="display:none"></div>
   <div class="hud" id="hud-inventory" style="display:none"></div>
   <div class="hud" id="hud-controls" style="display:none"></div>
   <div id="hud-power" style="display:none"></div>

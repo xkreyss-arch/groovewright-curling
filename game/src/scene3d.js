@@ -815,7 +815,7 @@ export function createScene3D(container, hud) {
         return { x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * k,
                  y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * k };
       };
-      const fracs = [0, 0.26, 0.52, 0.76, 0.93];
+      const fracs = [0, 0.20, 0.40, 0.60, 0.79];
       const opacs = [0.30, 0.44, 0.58, 0.72, 0.86];
       const ghosts = ghostPool[struck.team] || ghostPool.blue;
       fracs.forEach((f, i) => {
@@ -880,6 +880,49 @@ export function createScene3D(container, hud) {
     scene.add(fxGroup);
   }
 
+  // Top-down information layer: the leave-it predicted path (slate
+  // dashes, distinct from the white sweep prediction and the red
+  // no-groove ghost) and gold rings on the stones that count now.
+  let leaveGroup = null;
+  let leaveKey = '';
+  function rebuildLeavePath(path) {
+    const key = path && path.length
+      ? `${path.length}:${path[path.length - 1].x.toFixed(0)}` : '0';
+    if (key === leaveKey) return;
+    leaveKey = key;
+    if (leaveGroup) { scene.remove(leaveGroup); disposeGroup(leaveGroup); leaveGroup = null; }
+    if (!path || path.length < 2) return;
+    leaveGroup = dashedRibbon(path, 0.085, 0x33506e, 0.030);
+    if (leaveGroup) scene.add(leaveGroup);
+  }
+  let countingGroup = null;
+  let countingKey = '';
+  function rebuildCounting(counting) {
+    const list = Array.isArray(counting) ? counting : null;
+    const key = list && list.length
+      ? list.map((s) => `${s.x.toFixed(0)},${s.y.toFixed(0)}`).join(';') : '0';
+    if (key === countingKey) return;
+    countingKey = key;
+    if (countingGroup) {
+      scene.remove(countingGroup); disposeGroup(countingGroup); countingGroup = null;
+    }
+    if (!list || !list.length) return;
+    countingGroup = new THREE.Group();
+    for (const s of list) {
+      const v = toWorld(s.x, s.y);
+      for (const [rIn, rOut, hex, op] of [
+        [0.40, 0.50, 0xffd34d, 0.95], [0.52, 0.56, 0x14335e, 0.9]]) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(rIn, rOut, 48),
+          new THREE.MeshBasicMaterial({ color: hex, transparent: true,
+            opacity: op, side: THREE.DoubleSide, depthWrite: false }));
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(v.x, 0.032, v.z);
+        countingGroup.add(ring);
+      }
+    }
+    scene.add(countingGroup);
+  }
+
   let lastT = null;
   function render(state, t) {
     if (pendingQuality) { const q = pendingQuality; pendingQuality = null; q(); }
@@ -910,8 +953,10 @@ export function createScene3D(container, hud) {
     } else { aimRing.visible = false; aimLockDot.visible = false; }
     rebuildGrooves(grooves || [], heroTeam);
     rebuildTrail(state.trail, !!state.feedback);
-    rebuildPredicted(state.predicted, !!state.aim);
+    rebuildPredicted(state.predicted, !!state.aim || view === 'top');
     rebuildGhost(state.ghost, hero);
+    rebuildLeavePath(state.leavePath);
+    rebuildCounting(state.counting);
     rebuildFx(state);
 
     stones.forEach((s, i) => {
@@ -940,12 +985,23 @@ export function createScene3D(container, hud) {
     active.sweepers.forEach(({ p, broom }, i) => {
       p.mesh.visible = true; broom.visible = true;
       const side = i === 0 ? -1 : 1;
+      if (view === 'top' || state.camera === 'top') {
+        // From directly above a sweeping lunge reads as a body lying
+        // on the ice. Top-down sweepers stand upright beside the
+        // stone, brooms planted — head, shoulders and kit, like the
+        // broadcast overhead camera shows them between strokes.
+        p.mesh.position.set(heroPos.x + side * 1.15, 0, heroPos.z + 0.30);
+        p.mesh.rotation.y = side * -0.20;
+        p.setExpression('strain');
+        p.stand(t + i * 1.7, 'topstand', broom);
+        return;
+      }
       if (view === 'takeout') {
         // No sweeper in front of the collision and none looming in
         // the foreground: both pull up level with the hit, wide on
         // either flank, watching the struck stone fly.
-        const x = side < 0 ? 2.55 : 3.05;
-        const z = side < 0 ? -2.90 : -0.85;
+        const x = side < 0 ? 1.70 : 2.55;
+        const z = side < 0 ? -2.20 : -0.75;
         p.mesh.position.set(x, 0, z);
         p.mesh.rotation.y = side * -0.30;
         p.setExpression('strain');
@@ -955,8 +1011,8 @@ export function createScene3D(container, hud) {
       if (matchOver) {
         // Final whistle: the winners celebrate either side of the
         // house, arms and brooms raised to the crowd/camera.
-        const x = side * 1.95;
-        const z = 0.45 + (side > 0 ? 0.55 : 0);
+        const x = side * 1.52;
+        const z = 0.38 + (side > 0 ? 0.48 : 0);
         p.mesh.position.set(x, 0, z);
         p.mesh.rotation.y = Math.PI + side * 0.30;
         p.setExpression('laugh');
@@ -1003,7 +1059,7 @@ export function createScene3D(container, hud) {
     active.skip.mesh.visible = true;
     active.skipBroom.visible = true;
     if (matchOver) {
-      active.skip.mesh.position.set(0.15, 0, 1.55);
+      active.skip.mesh.position.set(0.05, 0, 1.32);
       active.skip.mesh.rotation.y = Math.PI - 0.15;
       active.skip.setExpression('laugh');
       active.skip.stand(t + 0.8, 'celebrate', active.skipBroom);
@@ -1015,12 +1071,15 @@ export function createScene3D(container, hud) {
       active.skip.stand(t + 0.8, happy ? 'celebrate' : 'down', active.skipBroom);
     } else if (view === 'takeout') {
       // Clear of the struck stone's exit sightline: near-side corner.
-      active.skip.mesh.position.set(2.45, 0, 1.95);
+      active.skip.mesh.position.set(1.15, 0, 2.45);
       active.skip.mesh.rotation.y = Math.PI - 0.45;
       active.skip.setExpression('shout');
       active.skip.stand(t, 'skip', active.skipBroom);
     } else {
-      active.skip.mesh.position.set(1.80, 0, 1.00);
+      // Cover camera is closer: skip steps in toward the house so
+      // his head and the HURRY HARD shout stay inside the frame.
+      const coverCam = state.view === 'cover';
+      active.skip.mesh.position.set(coverCam ? 1.45 : 1.80, 0, coverCam ? 0.72 : 1.00);
       active.skip.mesh.rotation.y = Math.PI - 0.25;
       active.skip.setExpression('shout');
       active.skip.stand(t, 'skip', active.skipBroom);
@@ -1032,15 +1091,26 @@ export function createScene3D(container, hud) {
     active.watchers.forEach(({ p, broom }) => { p.mesh.visible = false; broom.visible = false; });
     idle.watchers.forEach(({ p, broom }, i) => {
       p.mesh.visible = true; broom.visible = true;
-      const z = -1.5 + i * 1.55;
-      p.mesh.position.set(3.15, 0, z);
+      const z = matchOver ? -0.85 + i * 1.35 : -1.5 + i * 1.55;
+      p.mesh.position.set(matchOver ? 2.42 : 3.15, 0, z);
       p.mesh.rotation.y = -Math.PI / 2 + (i ? -0.25 : 0.2);
       p.setExpression(state.reaction
         ? (((state.reaction.team !== heroTeam) === state.reaction.good)
           ? 'laugh' : 'down')
         : matchOver ? 'down' : 'strain');
-      p.stand(t + i * 2.3, i ? 'lean' : 'watch', broom);
+      // Losers slump in the body, not just the face.
+      p.stand(t + i * 2.3, matchOver ? 'down' : i ? 'lean' : 'watch', broom);
     });
+    if (matchOver) {
+      // The losing skip stands with his team, head bowed over his
+      // planted broom — three disappointed blues against the reds.
+      idle.skip.mesh.visible = true;
+      idle.skipBroom.visible = true;
+      idle.skip.mesh.position.set(2.28, 0, 1.62);
+      idle.skip.mesh.rotation.y = -Math.PI / 2 - 0.35;
+      idle.skip.setExpression('down');
+      idle.skip.stand(t + 1.1, 'down', idle.skipBroom);
+    }
 
 
     // Thrower at the hack: crouches, pushes off, slides with the
@@ -1089,17 +1159,49 @@ export function createScene3D(container, hud) {
       camera.lookAt(0, 0, -3.55);
       camPos.copy(camera.position); camTarget.set(0, 0, -3.55);
     } else if (view === 'takeout') {
-      camera.position.set(-3.15, 1.25, -3.05);
-      camera.lookAt(-0.85, 0.05, 0.20);
-      camPos.copy(camera.position); camTarget.set(-0.85, 0.05, 0.20);
+      // Low, down the struck stone's escape line: the knocked-out
+      // stone flies TOWARD the viewer, huge in the foreground, its
+      // streak running back to the impact point where the red stone
+      // sits in the house. Camera is derived from the real struck
+      // trail (impact -> current position), never hand-aimed, so the
+      // composition follows whatever takeout the state holds.
+      const struck = state.struck;
+      if (struck && struck.trail && struck.trail.length > 1) {
+        const impact = toWorld(struck.trail[0].x, struck.trail[0].y);
+        const flown = toWorld(struck.x, struck.y);
+        const dir = flown.clone().sub(impact); dir.y = 0;
+        dir.normalize();
+        // Beyond the flying stone, low, stepped sideways so the
+        // stone fills a foreground corner instead of hiding the
+        // streak and the impact behind it.
+        const side = new THREE.Vector3(-dir.z, 0, dir.x);
+        camera.position.copy(flown)
+          .addScaledVector(dir, 1.62)
+          .addScaledVector(side, -1.08);
+        camera.position.y = 0.74;
+        const aim = impact.clone().lerp(flown, 0.24);
+        camera.lookAt(aim.x, 0.10, aim.z);
+        camPos.copy(camera.position);
+        camTarget.set(aim.x, 0.10, aim.z);
+      } else {
+        camera.position.set(-3.15, 1.25, -3.05);
+        camera.lookAt(-0.85, 0.05, 0.20);
+        camPos.copy(camera.position); camTarget.set(-0.85, 0.05, 0.20);
+      }
     } else if (view === 'end') {
-      camera.position.set(-2.45, 1.55, -4.55);
-      camera.lookAt(0.30, 0.55, -0.05);
-      camPos.copy(camera.position); camTarget.set(0.30, 0.55, -0.05);
+      // Closer on the winners: faces and raised brooms carry the
+      // frame, the house and counting stones at their feet, the
+      // losers slumped at the right boards in the same shot.
+      camera.position.set(-2.02, 1.42, -3.78);
+      camera.lookAt(0.42, 0.62, 0.12);
+      camPos.copy(camera.position); camTarget.set(0.42, 0.62, 0.12);
     } else if (state.view === 'cover') {
-      camera.position.set(-3.25, 5.35, -8.85);
-      camera.lookAt(0.38, 0, -2.85);
-      camPos.copy(camera.position); camTarget.set(0.38, 0, -2.85);
+      // Judge framing: ~1.3x closer than the old wide shot, so the
+      // sweepers and the hero stone carry the frame; the groove
+      // still runs corner to house and both labels stay on ice.
+      camera.position.set(-2.72, 4.18, -8.22);
+      camera.lookAt(0.02, 0, -3.62);
+      camPos.copy(camera.position); camTarget.set(0.02, 0, -3.62);
     } else {
       // Live camera rig, smoothly damped between shots:
       // aim (behind thrower at the hack, down the sheet) ->
@@ -1189,7 +1291,8 @@ export function createScene3D(container, hud) {
       m.thrown.red, m.thrown.blue, m.charges?.red, m.charges?.blue,
       m.endScores?.length, branches?.leave, branches?.sweep,
       state.phaseLabel, state.hint, state.shout, state.status,
-      state.banner, state.view, state.stones?.length].join('|');
+      state.banner, state.view, state.stones?.length,
+      (state.annotations || []).map((a) => a.text).join('~')].join('|');
     // Controls bar has its own key: power changes every frame while
     // charging and must not rebuild the whole scoreboard with it.
     if (keyStr !== hudKey) {
@@ -1245,6 +1348,14 @@ export function createScene3D(container, hud) {
         hud.ghostTag.textContent = state.ghostTag || '';
         hud.ghostTag.style.display = state.ghostTag ? '' : 'none';
       }
+      if (hud.notes) {
+        hud.notes.forEach((el, i) => {
+          const note = state.annotations && state.annotations[i];
+          if (!el) return;
+          el.textContent = note ? note.text : '';
+          el.style.display = note ? '' : 'none';
+        });
+      }
     }
     const controlsKey = state.controls
       ? [state.controls.kind, Math.round(state.controls.power ?? -1),
@@ -1277,7 +1388,7 @@ export function createScene3D(container, hud) {
         }
       }
     }
-    if (state.shout) placeTag(hud.shout, new THREE.Vector3(1.80, 1.66, 1.00), 0, -18);
+    if (state.shout) placeTag(hud.shout, new THREE.Vector3(state.view === 'cover' ? 1.45 : 1.80, 1.66, state.view === 'cover' ? 0.72 : 1.00), 0, -18);
     // Tags pinned near the ice but offset onto empty sheet: a label
     // never covers a stone, the house, or a player.
     if (state.grooveTag && state.grooveTagAt) {
@@ -1290,6 +1401,14 @@ export function createScene3D(container, hud) {
       const p = toWorld(end.x, end.y);
       const [dx, dy] = state.ghostTagOffset || [-110, -58];
       placeTag(hud.ghostTag, new THREE.Vector3(p.x, 0.05, p.z), dx, dy);
+    }
+    if (hud.notes && state.annotations) {
+      state.annotations.forEach((note, i) => {
+        const el = hud.notes[i];
+        if (!el || !note.at) return;
+        const p = toWorld(note.at.x, note.at.y);
+        placeTag(el, new THREE.Vector3(p.x, 0.05, p.z), note.dx || 0, note.dy || 0);
+      });
     }
   }
 
