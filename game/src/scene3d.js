@@ -30,8 +30,10 @@ export const toWorld = (x, y) => new THREE.Vector3(
 //     headLift) so eyes and mouth read, not bowed beanies.
 //   top: the wider 44c68f2 framing restored — straight down from
 //     9.6 m, whole house, both teams and every stone in frame.
-//   groove: higher (~36 degrees) and to the side, so the dashed
-//     straight path and the curved real path separate clearly.
+//   groove: closer and lower from the groove's own side, so the
+//     gold groove runs diagonally across the foreground, the bent
+//     stone sits centre, the dashed straight path diverges to the
+//     whole house, and every stone is whole inside the frame.
 //   end: the closer 44c68f2 framing restored — winners large,
 //     losers slumped beside them, little empty wall or ice.
 export const SHOT_CAMS = {
@@ -42,7 +44,7 @@ export const SHOT_CAMS = {
     C: { pos: [0.00, 9.60, -3.55], tgt: [0.00, 0, -3.55], fov: 48 },
   },
   groove: {
-    C: { pos: [-1.85, 3.30, -5.45], tgt: [1.40, 0, -1.35], fov: 40 },
+    C: { pos: [3.30, 2.70, -4.95], tgt: [0.55, 0.05, -1.15], fov: 40 },
   },
   end: {
     C: { pos: [-1.60, 1.50, -3.78], tgt: [0.84, 0.52, 0.12], fov: 48 },

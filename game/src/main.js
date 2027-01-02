@@ -297,7 +297,9 @@ function drawShot3D(kind, snap, t) {
     // Shot 03: FJORD's draw at the button, caught in EMBER's gold
     // groove and bent off its line. Dashed = intended path (same
     // release, grooves removed, sim.js ghostOf); solid blue = the
-    // path it really travelled (lastTrail). Label on empty ice.
+    // path it really travelled (lastTrail). Headline label sits
+    // top-centre on the boards, clear of every stone and both
+    // paths; the bend readout sits under the scoreboard.
     s3.render({
       ...base,
       view: 'groove',
@@ -315,7 +317,7 @@ function drawShot3D(kind, snap, t) {
       grooveTag: 'THEIR STONE, OUR GROOVE',
       grooveTagAt: hero,
       grooveTagMedium: true,
-      grooveTagOffset: [262, 98],
+      grooveTagOffset: [81, -442],
       ghostTag: '',
       phaseLabel: `END ${m.end} OF ${m.endsTotal}`,
       status: `FJORD DRAW BENT BY EMBER'S GROOVE \u00B7 STONE ${m.thrown.red + m.thrown.blue} OF 16`,
