@@ -20,38 +20,35 @@ export const SCALE = 1.83 / HOUSE.r12;
 export const toWorld = (x, y) => new THREE.Vector3(
   (y - HOUSE.y) * SCALE, 0, (x - HOUSE.x) * SCALE);
 
-// Screenshot direction (2 Jan): three camera variants per dossier
-// shot, rendered side by side at the judge's 768x432 and the most
-// readable picked as the default (SHOT_PICK). ?shot=cover&cam=A|B|C
-// re-renders a variant; without &cam the pick is used. Live play
-// never sets shotCam, so the live rig and V top-down are untouched.
-// One message per shot: subject fills the frame, HUD at the edges,
-// whole bodies/stones, faces toward camera where the pose allows.
-// Cover turn: sweepers yaw toward the camera so faces show instead
-// of backs (radians added to their sweeping yaw, cover shot only).
+// Screenshot direction (2 Jan, final picks): one camera per dossier
+// shot, judged at 768x432. Live play never sets shotCam, so the
+// live rig and V top-down are untouched. One message per shot:
+// subject fills the frame, HUD at the edges, whole bodies/stones.
+//   cover: camera C kept — groove diagonal into the house, both
+//     sweepers large; sweepers yaw toward camera (turn, radians
+//     added to their sweeping yaw) and lift their heads (pose
+//     headLift) so eyes and mouth read, not bowed beanies.
+//   top: the wider 44c68f2 framing restored — straight down from
+//     9.6 m, whole house, both teams and every stone in frame.
+//   groove: higher (~36 degrees) and to the side, so the dashed
+//     straight path and the curved real path separate clearly.
+//   end: the closer 44c68f2 framing restored — winners large,
+//     losers slumped beside them, little empty wall or ice.
 export const SHOT_CAMS = {
   cover: {
-    A: { pos: [-6.20, 4.60, -1.00], tgt: [0.20, 0, -3.80], fov: 38, turn: 0 },
-    B: { pos: [-6.32, 6.16, -8.44], tgt: [0.50, 0, -4.50], fov: 38, turn: -0.95 },
     C: { pos: [-3.55, 4.65, -8.55], tgt: [0.15, 0, -3.50], fov: 38, turn: -1.35 },
   },
   top: {
-    A: { pos: [0.00, 3.40, -0.30], tgt: [0.00, 0, -0.30], fov: 48 },
-    B: { pos: [-0.30, 6.40, -2.00], tgt: [-0.30, 0, -2.00], fov: 48 },
-    C: { pos: [0.05, 7.00, -1.65], tgt: [0.05, 0, -1.65], fov: 48 },
+    C: { pos: [0.00, 9.60, -3.55], tgt: [0.00, 0, -3.55], fov: 48 },
   },
   groove: {
-    A: { pos: [-0.10, 1.70, -5.00], tgt: [0.65, 0, -0.70], fov: 42 },
-    B: { pos: [0.75, 1.80, -5.15], tgt: [0.85, 0, -0.75], fov: 40 },
-    C: { pos: [-0.60, 1.70, -4.40], tgt: [0.90, 0, -0.90], fov: 45 },
+    C: { pos: [-2.05, 3.10, -4.45], tgt: [0.50, 0, -1.05], fov: 42 },
   },
   end: {
-    A: { pos: [-0.35, 1.55, -6.70], tgt: [0.35, 0.72, 0.40], fov: 40 },
-    B: { pos: [-2.40, 1.50, -4.60], tgt: [0.30, 0.65, 0.20], fov: 42 },
-    C: { pos: [-1.40, 1.35, -4.20], tgt: [0.45, 0.80, 0.35], fov: 38 },
+    C: { pos: [-2.02, 1.42, -3.78], tgt: [0.42, 0.62, 0.12], fov: 48 },
   },
 };
-export const SHOT_PICK = { cover: 'C', top: 'C', groove: 'B', end: 'A' };
+export const SHOT_PICK = { cover: 'C', top: 'C', groove: 'C', end: 'C' };
 function shotCamFor(state) {
   if (!state.shotCam) return null;
   const table = SHOT_CAMS[state.view];
@@ -932,8 +929,8 @@ export function createScene3D(container, hud) {
         // on the ice. Top-down sweepers stand upright beside the
         // stone, brooms planted — head, shoulders and kit, like the
         // broadcast overhead camera shows them between strokes.
-        p.mesh.position.set(heroPos.x + side * (state.shotCam ? 0.85 : 1.15), 0,
-          heroPos.z + (state.shotCam ? 0.90 : 0.30));
+        p.mesh.position.set(heroPos.x + side * 1.15, 0,
+          heroPos.z + 0.30);
         p.mesh.rotation.y = side * -0.20;
         p.setExpression('strain');
         p.stand(t + i * 1.7, 'topstand', broom);
@@ -1005,11 +1002,14 @@ export function createScene3D(container, hud) {
       p.mesh.position.set(heroPos.x + side * 1.08, 0, heroPos.z + 0.42);
       p.mesh.rotation.y = ry;
       p.setExpression('strain');
-      p.pose(t, broom, i * 1.0, state.sweeping === false ? 0.35 : 1);
+      // Cover shot only: heads lift toward the camera so eyes and
+      // mouth read at 768 wide; live sweeping keeps eyes on stone.
+      const headLift = state.shotCam && state.view === 'cover' ? 1.0 : 0;
+      p.pose(t, broom, i * 1.0, state.sweeping === false ? 0.35 : 1, headLift);
     });
     // Skip behind the house, pointing down the sheet, shouting —
     // or, at the final whistle, celebrating with the winners.
-    const hideSkipTop = state.shotCam && (view === 'top' || view === 'groove');
+    const hideSkipTop = state.shotCam && view === 'groove';
     active.skip.mesh.visible = !hideSkipTop;
     active.skipBroom.visible = !hideSkipTop;
     if (matchOver) {
@@ -1049,14 +1049,14 @@ export function createScene3D(container, hud) {
     idle.skipBroom.visible = false;
     active.watchers.forEach(({ p, broom }) => { p.mesh.visible = false; broom.visible = false; });
     idle.watchers.forEach(({ p, broom }, i) => {
-      // Top-down dossier crop: opponents at the boards would be cut
-      // by the frame, so only the sweepers (small, at the edges)
-      // and the stones carry that shot. Live top view keeps them.
-      const hideTop = state.shotCam && (view === 'top' || view === 'groove');
+      // Groove shot only: opponents stay out (stone, bend and house
+      // carry it). Top-down keeps both teams at the boards, as the
+      // wider framing shows them whole.
+      const hideTop = state.shotCam && view === 'groove';
       p.mesh.visible = !hideTop; broom.visible = !hideTop;
       if (hideTop) return;
-      const z = matchOver ? -0.35 + i * 1.35 : -1.5 + i * 1.55;
-      p.mesh.position.set(matchOver ? 2.62 : 3.15, 0, z);
+      const z = matchOver ? -0.85 + i * 1.35 : -1.5 + i * 1.55;
+      p.mesh.position.set(matchOver ? 2.42 : 3.15, 0, z);
       p.mesh.rotation.y = -Math.PI / 2 + (i ? -0.25 : 0.2);
       p.setExpression(state.reaction
         ? (((state.reaction.team !== heroTeam) === state.reaction.good)
@@ -1453,5 +1453,96 @@ export function createScene3D(container, hud) {
       y: HOUSE.y + hit.x / SCALE,
     };
   }
-  return { render, resize, renderer, camera, scene, setQuality, setQualityMode, screenToWorld };
+  // Screen-space boxes of every visible stone and player body in
+  // the frame just rendered (broom shafts excluded: a diagonal
+  // shaft's axis box covers ice no pixel touches). The HUD overlap
+  // test uses these to prove no HUD box covers a stone or a player
+  // in any dossier shot. Boxes are raw projected bounds, unclamped,
+  // so a body cut by the frame edge still reports its full extent.
+  function screenBoxes() {
+    scene.updateMatrixWorld(true);
+    const w = container.clientWidth, h = container.clientHeight;
+    // Project a world point plus a body radius (metres) around it:
+    // the radius is measured along the camera's right vector at the
+    // point's own depth, so near bodies expand more than far ones.
+    const camRight = new THREE.Vector3()
+      .setFromMatrixColumn(camera.matrixWorld, 0);
+    const projectPoint = (p, radius, acc) => {
+      const v = p.clone().project(camera);
+      const sx = (v.x * 0.5 + 0.5) * w;
+      const sy = (-v.y * 0.5 + 0.5) * h;
+      const e = p.clone().addScaledVector(camRight, radius).project(camera);
+      const rPx = Math.abs((e.x * 0.5 + 0.5) * w - sx);
+      acc.left = Math.min(acc.left, sx - rPx);
+      acc.right = Math.max(acc.right, sx + rPx);
+      acc.top = Math.min(acc.top, sy - rPx);
+      acc.bottom = Math.max(acc.bottom, sy + rPx);
+    };
+    const finish = (acc) => (acc.left === Infinity ? null : {
+      ...acc, width: acc.right - acc.left, height: acc.bottom - acc.top,
+    });
+    const newAcc = () => ({ left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity });
+    // Stone: centre column from ice to handle top, radius of the
+    // granite body (0.148 m at build scale 1.95).
+    const projectStone = (obj) => {
+      const acc = newAcc();
+      const base = new THREE.Vector3();
+      obj.getWorldPosition(base);
+      projectPoint(base, 0.29, acc);
+      projectPoint(base.clone().setY(0.20), 0.29, acc);
+      projectPoint(base.clone().setY(0.38), 0.16, acc);
+      return finish(acc);
+    };
+    // Player: capsule around the posed skeleton. Each joint expands
+    // by the flesh radius of the segment it carries (torso widest,
+    // wrists narrowest, head includes the beanie), so the box hugs
+    // the silhouette instead of the diagonal 3D axis box, whose
+    // projected corners cover ice no pixel touches.
+    const JOINT_RADIUS = {
+      hips: 0.25, spine: 0.26, chest: 0.27, neck: 0.13, head: 0.21,
+      shoulderL: 0.16, shoulderR: 0.16, elbowL: 0.11, elbowR: 0.11,
+      wristL: 0.09, wristR: 0.09, thighL: 0.17, thighR: 0.17,
+      shinL: 0.13, shinR: 0.13, footL: 0.12, footR: 0.12,
+    };
+    const projectPlayer = (p) => {
+      const acc = newAcc();
+      const v = new THREE.Vector3();
+      const joints = {};
+      for (const [name, radius] of Object.entries(JOINT_RADIUS)) {
+        const bone = p.bones[name];
+        if (!bone) continue;
+        bone.getWorldPosition(v);
+        const pv = v.clone().project(camera);
+        joints[name] = [Math.round((pv.x * 0.5 + 0.5) * w),
+          Math.round((-pv.y * 0.5 + 0.5) * h),
+          +v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+        projectPoint(v, radius, acc);
+      }
+      return { ...finish(acc), joints };
+    };
+    const entities = [];
+    stonePool.forEach((slot, i) => {
+      for (const team of ['red', 'blue']) {
+        if (!slot[team].visible) continue;
+        const b = projectStone(slot[team]);
+        if (b) entities.push({ id: `stone-${i}-${team}`, kind: 'stone', ...b });
+      }
+    });
+    for (const team of ['red', 'blue']) {
+      const t = teams[team];
+      const named = [
+        ...t.sweepers.map((s, i) => [`${team}-sweeper-${i}`, s.p]),
+        [`${team}-skip`, t.skip],
+        ...t.watchers.map((s, i) => [`${team}-watcher-${i}`, s.p]),
+        [`${team}-thrower`, t.thrower],
+      ];
+      for (const [id, p] of named) {
+        if (!p.mesh.visible) continue;
+        const b = projectPlayer(p);
+        if (b) entities.push({ id, kind: 'player', ...b });
+      }
+    }
+    return entities;
+  }
+  return { render, resize, renderer, camera, scene, setQuality, setQualityMode, screenToWorld, screenBoxes };
 }

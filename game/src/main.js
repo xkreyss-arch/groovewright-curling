@@ -149,6 +149,7 @@ export const RECORDED = { seedFrom: 102, lastStoneTrim: 15 };
 const INVENTORY = '8 ENDS · 16 STONES · 3 CPU SKIPS · 3 MODES · 24 PUZZLES';
 
 function drawShot3D(kind, snap, t) {
+  document.body.dataset.shot = kind; // per-shot HUD placement (CSS)
   const s3 = arena();
   const m = snap.m;
   const hero = snap.hero ? snap.stones[snap.stones.length - 1] : null;
@@ -188,13 +189,13 @@ function drawShot3D(kind, snap, t) {
     const annotations = kind === 'topdown' && shotStone ? [
       { text: `${NAMES[countingNow.team]} COUNTS ${countingNow.points} · ` +
           `${metres(distButton(shotStone))} m TO BUTTON`,
-        at: shotStone, dx: 90, dy: -70 },
+        at: shotStone, dx: 30, dy: -86 },
       { text: `LAST STONE · ${metres(distButton(hero))} m TO BUTTON`,
-        at: hero, dx: 60, dy: 138 },
+        at: hero, dx: -200, dy: -104 },
       { text: `SWEEP IT: ${branchLabel(snap.sweepBranch, isLastStoneOfMatch(m))}`,
-        at: sweepTrail[sweepTrail.length - 1], dx: -40, dy: 104 },
+        at: sweepTrail[sweepTrail.length - 1], dx: -30, dy: 112 },
       { text: `LEAVE IT: ${branchLabel(snap.leaveBranch, isLastStoneOfMatch(m))}`,
-        at: leaveTrail[leaveTrail.length - 1], dx: -30, dy: -92 },
+        at: leaveTrail[leaveTrail.length - 1], dx: -60, dy: -84 },
     ] : null;
     s3.render({
       ...base,
@@ -218,12 +219,13 @@ function drawShot3D(kind, snap, t) {
         ? 'SWEEP A GOLD GROOVE.\nLATER STONES RIDE IT.' : '',
       grooveTagAt: tagAt,
       grooveTagLarge: kind === 'cover',
-      // Cover headline: the biggest text in the frame, beside the
-      // groove on the empty ice past its bend — clear of stones,
-      // players, the decision panels and the bottom bar. True in
-      // physics.js: carveGroove lays the track, grooveSteer bends
-      // every later stone that crosses it (either team).
-      grooveTagOffset: kind === 'cover' ? [545, -78] : [40, 118],
+      // Cover headline: the biggest text in the frame, on the empty
+      // ice right of the groove's bend, above the LEAVE IT / SWEEP
+      // IT panels in the bottom-right corner — clear of stones,
+      // players, the groove and the bottom bar. True in physics.js:
+      // carveGroove lays the track, grooveSteer bends every later
+      // stone that crosses it (either team).
+      grooveTagOffset: kind === 'cover' ? [545, -170] : [40, 118],
       ghostTag: kind === 'cover' ? 'NO GROOVE: MISSES' : '',
       ghostTagOffset: kind === 'cover' ? [-190, -96] : [-350, -96],
         controls: null, // the inventory strip is the cover's bottom bar
@@ -250,7 +252,7 @@ function drawShot3D(kind, snap, t) {
       grooveTag: 'THEIR STONE, OUR GROOVE',
       grooveTagAt: hero,
       grooveTagMedium: true,
-      grooveTagOffset: [235, 85],
+      grooveTagOffset: [262, 98],
       ghostTag: '',
       phaseLabel: `END ${m.end} OF ${m.endsTotal}`,
       status: `FJORD DRAW BENT BY EMBER'S GROOVE \u00B7 STONE ${m.thrown.red + m.thrown.blue} OF 16`,
@@ -1306,7 +1308,10 @@ if (shot) {
       .filter((b) => b.width > 0 && b.height > 0);
     const pre = document.createElement('pre');
     pre.id = 'hud-rects';
-    pre.textContent = JSON.stringify({ innerWidth, innerHeight, boxes });
+    // Stone/player screen boxes from the renderer itself, so the
+    // test can prove no HUD box covers a stone or a player either.
+    const entities = arena().screenBoxes();
+    pre.textContent = JSON.stringify({ innerWidth, innerHeight, boxes, entities });
     document.body.appendChild(pre);
   }
 } else {

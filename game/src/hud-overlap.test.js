@@ -6,8 +6,10 @@
 // loads the real shot (?shot=cover|topdown|groove|end) in headless
 // Chromium at the screenshot size, reads the on-screen box of every
 // visible HUD element through the ?hudrects=1 hook in main.js, and
-// proves no label or HUD box overlaps another and every box lies
-// inside the 1280x720 frame. The cover groove label must also be
+// proves no label or HUD box overlaps another, no HUD box overlaps
+// any stone or player (screen boxes projected by the renderer
+// itself: stone columns and posed-skeleton capsules), and every
+// HUD box lies inside the 1280x720 frame. The cover groove label must also be
 // present and large enough to read when the shot is shown at
 // 768x432. Skips (loudly) only when no Chromium binary exists.
 
@@ -87,6 +89,18 @@ function overlappingPairs(boxes) {
   return bad;
 }
 
+// HUD boxes against stone/player screen boxes from the renderer.
+function hudEntityOverlaps(boxes, entities) {
+  const bad = [];
+  for (const b of boxes) {
+    for (const e of entities) {
+      const hit = overlap(b, e);
+      if (hit) bad.push(`${b.id} x ${e.id} (${hit.w.toFixed(1)}x${hit.h.toFixed(1)}px)`);
+    }
+  }
+  return bad;
+}
+
 // Headless builds disagree on whether --window-size is the viewport
 // or the window around it, so calibrate: measure the real viewport
 // and resize until it is exactly the 1280x720 screenshot frame.
@@ -124,15 +138,22 @@ test('overlap detector catches a real overlap (negative control)', () => {
   const clear = { id: 'c', left: 0, top: 60, right: 100, bottom: 110 };
   assert.deepEqual(overlappingPairs([a, behind]), ['a x bar (60.0x20.0px)']);
   assert.deepEqual(overlappingPairs([a, clear]), []);
+  // Same detector across HUD vs stone/player boxes: a decision
+  // panel over the hero stone must be caught, a clear panel not.
+  const stone = { id: 'stone-15-red', left: 80, top: 20, right: 180, bottom: 90 };
+  assert.deepEqual(hudEntityOverlaps([a], [stone]),
+    ['a x stone-15-red (20.0x30.0px)']);
+  const farStone = { id: 'stone-0-blue', left: 300, top: 20, right: 400, bottom: 90 };
+  assert.deepEqual(hudEntityOverlaps([clear], [farStone]), []);
 });
 
 for (const shot of SHOTS) {
-  test(`${shot}: no label or HUD box overlaps another`, async (t) => {
+  test(`${shot}: no HUD box overlaps another, a stone, or a player`, async (t) => {
     const chrome = findChrome();
     if (!chrome) { t.skip('no Chromium binary found (set CHROME_BIN)'); return; }
     const server = await serveGame();
     try {
-      const { innerWidth, innerHeight, boxes } =
+      const { innerWidth, innerHeight, boxes, entities } =
         await hudBoxes(chrome, server.address().port, shot);
       assert.equal(innerWidth, FRAME.width, `${shot}: viewport width`);
       assert.equal(innerHeight, FRAME.height, `${shot}: viewport height`);
@@ -145,6 +166,19 @@ for (const shot of SHOTS) {
       }
       assert.deepEqual(overlappingPairs(boxes), [],
         `${shot}: overlapping HUD boxes`);
+      // No HUD box covers a stone or a player in any shot. The
+      // entity boxes come from the renderer (scene3d screenBoxes):
+      // every visible stone and player body in the real state.
+      assert.ok(Array.isArray(entities) && entities.length >= 3,
+        `${shot}: expected stone/player boxes, got ${entities?.length}`);
+      assert.ok(entities.some((e) => e.kind === 'stone'),
+        `${shot}: stone boxes present`);
+      if (shot !== 'groove') {
+        assert.ok(entities.some((e) => e.kind === 'player'),
+          `${shot}: player boxes present`);
+      }
+      assert.deepEqual(hudEntityOverlaps(boxes, entities), [],
+        `${shot}: HUD box overlaps a stone or player`);
       if (shot === 'cover') {
         const tag = boxes.find((b) => b.id === 'hud-groove-tag');
         assert.ok(tag, 'cover: groove headline is visible');

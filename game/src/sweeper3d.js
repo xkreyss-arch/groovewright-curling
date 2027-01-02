@@ -640,7 +640,7 @@ export function buildSweeper(team = 'red', variant = 0) {
   // to side over the ice, torso rocks, feet stay planted.
   const base = {};
   for (const n of BONE_NAMES) base[n] = bones[n].rotation.clone();
-  function pose(t, broom, phase = 0, effort = 1) {
+  function pose(t, broom, phase = 0, effort = 1, headLift = 0) {
     const s = Math.sin(((t + phase) / 2) * Math.PI * 2) * effort;
     const sway = s * 0.055;
     // Weight in the sweep: hips sink and shift side to side with
@@ -657,9 +657,13 @@ export function buildSweeper(team = 'red', variant = 0) {
     bones.chest.rotation.z = base.chest.z + s * 0.05;
     bones.chest.rotation.x = base.chest.x + Math.abs(s) * 0.02;
     bones.head.rotation.z = base.head.z - s * 0.03;
-    bones.head.rotation.x = base.head.x + 0.16; // eyes on the stone, face still reads
-    bones.head.rotation.y = base.head.y - 0.42; // three-quarter to camera, never pure profile
-    bones.neck.rotation.x = base.neck.x + 0.18;
+    // Eyes on the stone by default. headLift (cover shot) pitches
+    // neck and head up toward the high camera and turns the face
+    // a little more frontal, so eyes and mouth read instead of a
+    // bowed beanie crown.
+    bones.head.rotation.x = base.head.x + 0.16 - headLift;
+    bones.head.rotation.y = base.head.y - 0.42 + headLift * 0.45;
+    bones.neck.rotation.x = base.neck.x + 0.18 - headLift * 0.55;
     const spec = {
       ...GRIPS.sweep,
       L: [GRIPS.sweep.L[0] + sway, GRIPS.sweep.L[1], GRIPS.sweep.L[2] + Math.abs(s) * 0.02],

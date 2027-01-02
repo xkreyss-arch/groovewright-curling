@@ -108,7 +108,7 @@ that the screenshots represent real play (no 2D view, WINS gate,
 help-text placement, perf budget).
 `node --test game/src/hud-overlap.test.js` loads all four screenshot
 states in headless Chromium and proves no label or HUD box overlaps
-another in any of them.
+another, and no HUD box overlaps any stone or player, in any of them.
 
 Screenshot states (`?shot=cover|topdown|groove|end|menu`) come from one
 recorded match simulated through the real physics (`game/src/sim.js`),

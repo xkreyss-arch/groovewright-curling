@@ -77,10 +77,25 @@
   .dec.leave span { color: #a9c2de; }
   .dec.sweep { background: rgba(176, 30, 36, 0.94); border: 2px solid #ffd34d; }
   .dec.sweep em { color: #fff; }
-  /* Cover stakes: two large panels beside the moving stone, the
-     decision readable before the headline finishes. Dossier shot
-     only; live play keeps the compact decision box. */
-  body.shot #hud-decision { left: 18px; bottom: 112px; gap: 10px; }
+  /* Cover stakes: two large panels in the bottom-right corner, on
+     empty ice — they cover no stone, groove or player there, and
+     the headline sits above them. Dossier shot only; live play
+     keeps the compact decision box at bottom-left. */
+  body.shot #hud-decision { left: auto; right: 18px; bottom: 112px; gap: 10px;
+    align-items: flex-end; }
+  /* Dossier scoreboard, compact: shrunk toward the top-left corner
+     so it covers no sweeper, watcher or stone in any shot. Live
+     play keeps the full-size board. */
+  body.shot #hud-score { transform: scale(0.86); transform-origin: top left; }
+  /* Top-down inventory: smaller, bottom-left on empty ice, clear
+     of the blue stones in and below the house. */
+  body.shot[data-shot="topdown"] #hud-inventory { right: auto; left: 18px;
+    bottom: 18px; font-size: 12px; padding: 6px 10px; }
+  /* Groove/end inventory: smaller, top-right on wall/empty ice —
+     the bottom-right foreground stones stay uncovered. */
+  body.shot[data-shot="groove"] #hud-inventory,
+  body.shot[data-shot="end"] #hud-inventory { top: 16px; bottom: auto;
+    right: 18px; font-size: 12px; padding: 6px 10px; }
   body.shot .dec { padding: 12px 16px; border-radius: 12px; }
   body.shot .dec span { font-size: 25px; }
   body.shot .dec em { font-size: 17px; }
