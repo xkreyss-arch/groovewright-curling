@@ -1,10 +1,11 @@
-// Light-and-impact trial guards: comet lens count, impact burst
-// diameter/seed determinism, and the navy/neon wording contract.
+// Remove-channel guards: comet sparkles, impact burst diameter/
+// seed determinism, NO dark channel / pale ring / additive, and
+// the NEON GROOVE wording contract.
 // Run: node --test game/src/light-impact.test.js
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { impactBurstSpec, COMET_LENS_CIRCLES, SCALE } from './scene3d.js';
+import { impactBurstSpec, COMET_SPARKLES, SCALE } from './scene3d.js';
 
 const STONE_W = 48 * SCALE; // one stone width, metres
 
@@ -29,15 +30,20 @@ test('impact burst is seeded and deterministic', () => {
   assert.notDeepEqual(impactBurstSpec(1).rays, impactBurstSpec(2).rays);
 });
 
-test('comet lens circles stay within the brief (3 or 4 at most)', () => {
-  assert.ok(COMET_LENS_CIRCLES >= 3 && COMET_LENS_CIRCLES <= 4);
+test('comet sparkles: a few small ones along the tail', () => {
+  assert.ok(COMET_SPARKLES >= 3 && COMET_SPARKLES <= 6);
 });
 
-test('navy channel + NEON GROOVE wording, no GOLD GROOVE left', () => {
+test('no dark channel, no pale ring, normal blending, NEON wording', () => {
   const scene = readFileSync(new URL('./scene3d.js', import.meta.url), 'utf8');
   const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
   const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(scene.includes('0x071633'), 'dark navy channel colour');
+  assert.ok(!scene.includes('0x071633'), 'no navy channel colour');
+  assert.ok(!scene.includes('channelRibbon'), 'no channel ribbon');
+  assert.ok(!/shockwave/i.test(scene), 'no shockwave ring');
+  assert.ok(!scene.includes('AdditiveBlending'), 'normal blending only');
+  assert.ok(scene.includes('NormalBlending'), 'normal blending explicit');
+  assert.ok(scene.includes('COMET_PROFILE'), 'soft-edge comet profile');
   assert.ok(scene.includes('toneMapped: false'), 'light materials unmapped');
   assert.ok(main.includes('SWEEP A NEON GROOVE.'), 'headline wording');
   assert.ok(index.includes('Neon Grooves'), 'title wording');
