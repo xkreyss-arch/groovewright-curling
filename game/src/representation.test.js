@@ -26,8 +26,14 @@ test('the old 2D broadcast view is deleted, not hidden', () => {
   assert.ok(!/drawBroadcast|drawTopDown|drawMenuBroadcast/.test(main),
     'no 2D draw calls in main.js');
   assert.ok(!index.includes('id="sheet"'), 'no 2D sheet canvas');
-  assert.ok(!index.includes('hud-map'), 'no 2D minimap inset');
-  assert.ok(!scene.includes('drawMinimap'), 'no minimap painter');
+  // Final-round brief (2 Jan) explicitly orders a top-down minimap
+  // inset of the same state on cover + groove shots. It is a HUD
+  // inset drawn from game coordinates, not a 2D view of the game:
+  // the arena itself stays the one 3D scene.
+  assert.ok(index.includes('id="hud-minimap"'), 'minimap inset in DOM');
+  assert.ok(scene.includes('drawMinimap'), 'minimap painter in scene3d');
+  assert.ok(scene.includes('state.grooves') && scene.includes('state.stones'),
+    'minimap draws the real stones and groove');
 });
 
 test('3D arena is the view from menu to result', () => {

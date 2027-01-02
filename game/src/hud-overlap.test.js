@@ -200,6 +200,35 @@ for (const shot of SHOTS) {
         assert.ok(tag, 'groove: label is visible');
         assert.equal(tag.text, 'THEIR STONE, OUR GROOVE',
           'groove: exact label');
+        // Final round: minimap top-right + real bend readout.
+        const mm = boxes.find((b) => b.id === 'hud-minimap');
+        assert.ok(mm && mm.left > FRAME.width / 2 && mm.top < 100,
+          'groove: minimap top-right');
+        const readout = boxes.find((b) => b.id === 'hud-readout');
+        assert.ok(readout && /GROOVE BENT IT [0-9.]+ m OFF LINE/
+          .test(readout.text), 'groove: bend readout with metres');
+      }
+      if (shot === 'cover') {
+        // Final round density: minimap top-right, LAST STONE PLAN
+        // with 3 simulated options and LEAVE/SWEEP merged once,
+        // compact shot bar above the inventory strip.
+        const mm = boxes.find((b) => b.id === 'hud-minimap');
+        assert.ok(mm && mm.left > FRAME.width / 2 && mm.top < 40,
+          'cover: minimap top-right');
+        const plan = boxes.find((b) => b.id === 'hud-decision');
+        assert.ok(plan, 'cover: plan panel present');
+        for (const word of ['LAST STONE PLAN', 'DRAW', 'TAP', 'TAKEOUT'])
+          assert.ok(plan.text.includes(word), `cover: plan has ${word}`);
+        assert.equal(plan.text.split('LEAVE IT').length - 1, 1,
+          'cover: LEAVE IT exactly once (merged, no duplicate)');
+        assert.equal(plan.text.split('SWEEP IT').length - 1, 1,
+          'cover: SWEEP IT exactly once (merged, no duplicate)');
+        const bar = boxes.find((b) => b.id === 'hud-controls');
+        const strip = boxes.find((b) => b.id === 'hud-inventory');
+        assert.ok(bar && strip && bar.bottom <= strip.top,
+          'cover: compact bar above inventory strip');
+        for (const word of ['SHOT', 'POWER', 'CURL', 'STONES LEFT'])
+          assert.ok(bar.text.includes(word), `cover: bar has ${word}`);
       }
       if (shot === 'topdown') {
         // Exactly four labels, and no smaller duplicate of the

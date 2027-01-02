@@ -13,17 +13,17 @@
 // real physics (sim.js) — states a player reaches by playing. Every
 // number on screen comes out of that simulation, never hand-set.
 
-import { W, H, HOUSE, HACK, FRICTION, makeRng, clamp } from './config.js';
+import { W, H, HOUSE, HACK, FRICTION, makeRng, clamp, dist } from './config.js';
 import {
   newStone, stepStone, collideStones, cullStones, anyMoving,
   carveGroove, grooveSteer, speed,
 } from './physics.js';
 import {
   nextThrower, finishEnd, cpuCall, releaseVelocity,
-  spendCharge, canCarve, MODES, SKIPS,
+  spendCharge, canCarve, MODES, SKIPS, powerForDistance,
 } from './rules.js';
 const NAMES = { red: 'EMBER', blue: 'FJORD' };
-import { recordedMatch, freshState, ghostOf, branchOutcome, grooveShot } from './sim.js';
+import { recordedMatch, freshState, ghostOf, branchOutcome, grooveShot, throwStone, sweptPower } from './sim.js';
 import { createScene3D } from './scene3d.js';
 import { PUZZLES, puzzleSolved } from './puzzles.js';
 import {
@@ -49,6 +49,8 @@ const hud = {
   notes: [0, 1, 2, 3].map((i) => document.getElementById(`hud-note-${i}`)),
   inventory: document.getElementById('hud-inventory'),
   controls: document.getElementById('hud-controls'),
+  minimap: document.getElementById('hud-minimap'),
+  readout: document.getElementById('hud-readout'),
 };
 let scene3d = null;
 function arena() {
@@ -131,6 +133,48 @@ function branchesOf(snap) {
   };
 }
 
+// LAST STONE PLAN: the three calls the skip weighed for the final
+// stone, each re-simulated from release through the real physics
+// (throwStone on clones of the resting stones + grooves as they lie).
+// Draw = swept to the button; tap = soft hit on the shot stone
+// (distance power + 6); takeout = full weight (+ 26, the same
+// formula teamCall uses). Results are the simulated match verdicts.
+function lastStonePlan(snap) {
+  const rest = snap.stones.slice(0, -1);
+  const shot = rest.filter((st) => !st.dead && dist(st, HOUSE) <= HOUSE.r12 + 24)
+    .sort((a, b) => dist(a, HOUSE) - dist(b, HOUSE))[0];
+  const calls = [
+    { name: 'DRAW', note: 'swept to button', call: {
+      team: 'red', kind: 'draw', tx: HOUSE.x, ty: HOUSE.y, spin: 0,
+      sweep: true, carve: false,
+      power: sweptPower(powerForDistance(dist(HACK, HOUSE))) } },
+    { name: 'TAP', note: 'soft hit', call: {
+      team: 'red', kind: 'tap', tx: shot.x, ty: shot.y,
+      spin: shot.y >= HOUSE.y ? 1 : -1, sweep: false, carve: false,
+      power: powerForDistance(dist(HACK, shot)) + 6 } },
+    { name: 'TAKEOUT', note: 'full weight', call: {
+      team: 'red', kind: 'takeout', tx: shot.x, ty: shot.y,
+      spin: shot.y >= HOUSE.y ? 1 : -1, sweep: false, carve: false,
+      power: powerForDistance(dist(HACK, shot)) + 26 } },
+  ];
+  return calls.map(({ name, note, call }) => {
+    const state = {
+      m: clone(snap.m), stones: clone(rest), grooves: clone(snap.grooves),
+      throwId: snap.throwId, lastTrail: [], ghostTrail: [],
+      struck: null, hero: null,
+    };
+    state.m.thrown.red -= 1; // the last stone, not yet thrown
+    throwStone(state, call, { record: false });
+    const end = scoreEnd(state.stones);
+    const total = { ...snap.m.score };
+    if (end.team) total[end.team] += end.points;
+    const winner = total.red === total.blue ? null
+      : (total.red > total.blue ? 'red' : 'blue');
+    return { name, note,
+             result: branchLabel({ end, total, winner }, isLastStoneOfMatch(snap.m)) };
+  });
+}
+
 // -------------------------------------------------------- shot staging
 //
 // The recorded match: seed and last-stone trim found by searching
@@ -209,6 +253,9 @@ function drawShot3D(kind, snap, t) {
         leave: branchLabel(snap.leaveBranch, isLastStoneOfMatch(m)),
         sweep: branchLabel(snap.sweepBranch, isLastStoneOfMatch(m)),
       } : null,
+      plan: kind === 'cover' ? lastStonePlan(snap) : null,
+      minimap: kind === 'cover',
+      readout: '',
       shout: '', // SWEEP IT already says it; no pill over the skip's head
       phaseLabel: 'END 8 OF 8 · LAST STONE',
       status: `TIED ${m.score.red}–${m.score.blue} · FJORD LIES SHOT · EMBER HAMMER, LAST STONE`,
@@ -225,15 +272,28 @@ function drawShot3D(kind, snap, t) {
       // players, the groove and the bottom bar. True in physics.js:
       // carveGroove lays the track, grooveSteer bends every later
       // stone that crosses it (either team).
-      grooveTagOffset: kind === 'cover' ? [545, -170] : [40, 118],
+      grooveTagOffset: kind === 'cover' ? [445, -262] : [40, 118],
       ghostTag: kind === 'cover' ? 'NO GROOVE: MISSES' : '',
       ghostTagOffset: kind === 'cover' ? [-190, -96] : [-350, -96],
-        controls: null, // the inventory strip is the cover's bottom bar
+      // Compact shot bar above the inventory strip: the real call
+      // (kind/power/spin from the recorded last throw) + stones left.
+      controls: kind === 'cover' && snap.lastCall ? {
+        kind: snap.lastCall.kind, power: snap.lastCall.power,
+        spin: snap.lastCall.spin, sweeping: true, compact: true,
+      } : null,
       hint: '',
     }, t);
     return;
   }
   if (kind === 'groove') {
+    // How far the groove bent their stone: resume the frozen stone
+    // to rest (branchOutcome) and measure against where the same
+    // release stops with no groove (ghostTrail end), in metres at
+    // the sheet's own scale (house radius 152px = 1.83m).
+    const rest = branchOutcome(snap, false).heroRest;
+    const ghostEnd = snap.ghostTrail[snap.ghostTrail.length - 1];
+    const bentM = (Math.hypot(rest.x - ghostEnd.x, rest.y - ghostEnd.y)
+      * 1.83 / HOUSE.r12).toFixed(2);
     // Shot 03: FJORD's draw at the button, caught in EMBER's gold
     // groove and bent off its line. Dashed = intended path (same
     // release, grooves removed, sim.js ghostOf); solid blue = the
@@ -247,6 +307,9 @@ function drawShot3D(kind, snap, t) {
       predictedDashed: true,
       ghost: [],
       branches: null,
+      plan: null,
+      minimap: true,
+      readout: `GROOVE BENT IT ${bentM} m OFF LINE`,
       shout: '',
       banner: '',
       grooveTag: 'THEIR STONE, OUR GROOVE',
