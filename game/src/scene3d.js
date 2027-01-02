@@ -36,16 +36,16 @@ export const toWorld = (x, y) => new THREE.Vector3(
 //     losers slumped beside them, little empty wall or ice.
 export const SHOT_CAMS = {
   cover: {
-    C: { pos: [-3.55, 4.65, -8.55], tgt: [0.15, 0, -3.50], fov: 38, turn: -1.35 },
+    C: { pos: [-3.55, 4.65, -8.55], tgt: [0.15, 0, -3.50], fov: 38, turn: -1.55 },
   },
   top: {
     C: { pos: [0.00, 9.60, -3.55], tgt: [0.00, 0, -3.55], fov: 48 },
   },
   groove: {
-    C: { pos: [-2.05, 3.10, -4.45], tgt: [0.50, 0, -1.05], fov: 42 },
+    C: { pos: [-1.52, 3.10, -5.05], tgt: [1.03, 0, -1.65], fov: 42 },
   },
   end: {
-    C: { pos: [-2.02, 1.42, -3.78], tgt: [0.42, 0.62, 0.12], fov: 48 },
+    C: { pos: [-1.60, 1.50, -3.78], tgt: [0.84, 0.52, 0.12], fov: 48 },
   },
 };
 export const SHOT_PICK = { cover: 'C', top: 'C', groove: 'C', end: 'C' };
@@ -88,10 +88,27 @@ function canvasTexture(w, h, draw) {
   return tex;
 }
 
+// End taper for the groove: width ramps smoothly to a point over
+// the first/last stretch of arc length, so a carved groove fades
+// into the sheet instead of ending in a hard rectangle.
+function taperScales(pts) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++)
+    cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  const total = cum[cum.length - 1] || 1;
+  const ramp = Math.min(0.85, total * 0.13);
+  return cum.map((d) => {
+    const e = Math.min(d, total - d) / ramp;
+    const k = Math.max(0, Math.min(1, e));
+    return 0.16 + 0.84 * (k * k * (3 - 2 * k));
+  });
+}
+
 // Flat ribbon following 2D game points, laid on the ice.
-function ribbon(points, width, color, opacity, y) {
+function ribbon(points, width, color, opacity, y, taper = false) {
   if (!points || points.length < 2) return null;
   const pts = points.map((p) => toWorld(p.x, p.y));
+  const scales = taper ? taperScales(pts) : null;
   const pos = [];
   const idx = [];
   for (let i = 0; i < pts.length; i++) {
@@ -99,8 +116,9 @@ function ribbon(points, width, color, opacity, y) {
     const dx = b.x - a.x, dz = b.z - a.z;
     const len = Math.hypot(dx, dz) || 1;
     const nx = -dz / len, nz = dx / len;
-    pos.push(pts[i].x + nx * width / 2, y, pts[i].z + nz * width / 2);
-    pos.push(pts[i].x - nx * width / 2, y, pts[i].z - nz * width / 2);
+    const hw = width / 2 * (scales ? scales[i] : 1);
+    pos.push(pts[i].x + nx * hw, y, pts[i].z + nz * hw);
+    pos.push(pts[i].x - nx * hw, y, pts[i].z - nz * hw);
     if (i > 0) {
       const q = (i - 1) * 2;
       idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
@@ -196,9 +214,10 @@ function sprayAt(x, y, count, spread, seed, size = 0.016) {
 // Groove as a channel carved into the ice: a profiled ribbon whose
 // rim crest catches light, inner walls fall into shadow and the bed
 // glows bright gold — never a flat tan road.
-function channelRibbon(points, width, profile) {
+function channelRibbon(points, width, profile, taper = false) {
   if (!points || points.length < 2) return null;
   const pts = points.map((p) => toWorld(p.x, p.y));
+  const scales = taper ? taperScales(pts) : null;
   const pos = [], col = [], idx = [];
   const c = new THREE.Color();
   for (let i = 0; i < pts.length; i++) {
@@ -207,7 +226,7 @@ function channelRibbon(points, width, profile) {
     const len = Math.hypot(dx, dz) || 1;
     const nx = -dz / len, nz = dx / len;
     for (const [frac, y, hex] of profile) {
-      pos.push(pts[i].x + nx * frac * width, y, pts[i].z + nz * frac * width);
+      pos.push(pts[i].x + nx * frac * width * (scales ? scales[i] : 1), y * (scales ? 0.35 + 0.65 * scales[i] : 1), pts[i].z + nz * frac * width * (scales ? scales[i] : 1));
       c.setHex(hex); col.push(c.r, c.g, c.b);
     }
     if (i > 0) {
@@ -296,8 +315,8 @@ function buildArena(scene) {
   // stones are drawn above it and keep full contrast.
   const iceTex = canvasTexture(768, 1536, (ctx, w, h) => {
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#a9c8e2'); grad.addColorStop(0.38, '#c4dcee');
-    grad.addColorStop(0.72, '#e6e4d2'); grad.addColorStop(1, '#f2d9ae');
+    grad.addColorStop(0, '#c7dcee'); grad.addColorStop(0.38, '#ddeaf5');
+    grad.addColorStop(0.72, '#eee9d6'); grad.addColorStop(1, '#f4e3ba');
     ctx.fillStyle = grad; ctx.fillRect(0, 0, w, h);
     // Broad tonal patches (flooded layers / worn lanes).
     let seed = 29;
@@ -306,7 +325,7 @@ function buildArena(scene) {
       const x = rnd() * w, y = rnd() * h, r = 60 + rnd() * 220;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       const warm = rnd() > 0.55;
-      g.addColorStop(0, warm ? 'rgba(255,226,178,0.13)' : 'rgba(150,190,225,0.16)');
+      g.addColorStop(0, warm ? 'rgba(255,226,178,0.06)' : 'rgba(150,190,225,0.07)');
       g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     }
@@ -314,24 +333,24 @@ function buildArena(scene) {
     for (const [fx, fy, fr] of [[0.5,0.16,0.42],[0.42,0.44,0.48],[0.58,0.68,0.5],[0.5,0.9,0.46]]) {
       const x = fx * w, y = fy * h, r = fr * w;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, 'rgba(255,240,205,0.34)');
-      g.addColorStop(0.55, 'rgba(255,232,190,0.14)');
+      g.addColorStop(0, 'rgba(255,240,205,0.15)');
+      g.addColorStop(0.55, 'rgba(255,232,190,0.06)');
       g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g;
       ctx.save(); ctx.translate(x, y); ctx.scale(1, 1.7);
       ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.restore();
     }
     // Pebble droplets with highlight + shadow crescent.
-    for (let i = 0; i < 26000; i++) {
-      const x = rnd() * w, y = rnd() * h, r = 1.1 + rnd() * 2.6;
-      ctx.fillStyle = 'rgba(95,135,180,0.30)';
+    for (let i = 0; i < 6500; i++) {
+      const x = rnd() * w, y = rnd() * h, r = 0.8 + rnd() * 1.7;
+      ctx.fillStyle = 'rgba(110,150,190,0.07)';
       ctx.beginPath(); ctx.arc(x, y + r * 0.45, r, 0, 7); ctx.fill();
-      ctx.fillStyle = `rgba(255,255,255,${0.35 + rnd() * 0.45})`;
+      ctx.fillStyle = `rgba(255,255,255,${0.08 + rnd() * 0.14})`;
       ctx.beginPath(); ctx.arc(x - r * 0.25, y - r * 0.3, r * 0.72, 0, 7); ctx.fill();
     }
     // Skate / brush scratches and stone-running lanes.
-    for (let i = 0; i < 260; i++) {
-      ctx.strokeStyle = rnd() > 0.5 ? 'rgba(140,175,210,0.22)' : 'rgba(255,255,255,0.30)';
+    for (let i = 0; i < 70; i++) {
+      ctx.strokeStyle = rnd() > 0.5 ? 'rgba(140,175,210,0.10)' : 'rgba(255,255,255,0.14)';
       ctx.lineWidth = 0.8 + rnd() * 1.6;
       ctx.beginPath();
       const x = rnd() * w, y = rnd() * h;
@@ -342,10 +361,10 @@ function buildArena(scene) {
     }
     // Cool darker edges so the sheet centre pops.
     const edge = ctx.createLinearGradient(0, 0, w, 0);
-    edge.addColorStop(0, 'rgba(70,110,160,0.34)');
+    edge.addColorStop(0, 'rgba(70,110,160,0.16)');
     edge.addColorStop(0.16, 'rgba(70,110,160,0)');
     edge.addColorStop(0.84, 'rgba(70,110,160,0)');
-    edge.addColorStop(1, 'rgba(70,110,160,0.34)');
+    edge.addColorStop(1, 'rgba(70,110,160,0.16)');
     ctx.fillStyle = edge; ctx.fillRect(0, 0, w, h);
   });
   const sheet = new THREE.Mesh(
@@ -873,10 +892,10 @@ export function createScene3D(container, hud) {
     scene.add(m); return m;
   };
   const stoneBlobs = stonePool.map(() => ({
-    shadow: makeBlob(0x1c2f47, 0.42), refl: makeBlob(0xffffff, 0.30) }));
+    shadow: makeBlob(0x1c2f47, 0.34), refl: makeBlob(0xffffff, 0.16) }));
   const playerBlobs = [];
   for (let i = 0; i < 12; i++) {
-    playerBlobs.push({ shadow: makeBlob(0x1c2f47, 0.38), refl: makeBlob(0xffffff, 0.26) });
+    playerBlobs.push({ shadow: makeBlob(0x1c2f47, 0.32), refl: makeBlob(0xffffff, 0.14) });
   }
   function updateBlobs(state) {
     state.stones.forEach((st, i) => {
@@ -953,13 +972,11 @@ export function createScene3D(container, hud) {
       const w = GROOVE_RADIUS * 2 * SCALE;
       // Shattered-ice halo around the cut: thin pale frost lip only,
       // so the saturated gold bed carries the whole read.
-      const melt = ribbon(sorted, w * 1.38, 0xcfe2f2, hot ? 0.45 : 0.30, 0.0025);
-      const glow = ribbon(sorted, w * 2.15, 0xffb300, hot ? 0.20 : 0.12, 0.0018);
-      if (glow) grooveGroup.add(glow);
+      const melt = ribbon(sorted, w * 1.24, 0xdcecf6, hot ? 0.26 : 0.18, 0.0025, true);
       if (melt) grooveGroup.add(melt);
-      const channel = channelRibbon(sorted, w * 1.18, hot ? CHANNEL_HOT : CHANNEL_COLD);
+      const channel = channelRibbon(sorted, w * 1.18, hot ? CHANNEL_HOT : CHANNEL_COLD, true);
       if (channel) grooveGroup.add(channel);
-      const spine = ribbon(sorted, w * 0.16, 0xffe98a, hot ? 0.45 : 0.30, 0.014);
+      const spine = ribbon(sorted, w * 0.12, 0xffe98a, hot ? 0.28 : 0.20, 0.014, true);
       if (spine) grooveGroup.add(spine);
     }
     scene.add(grooveGroup);
@@ -1284,7 +1301,7 @@ export function createScene3D(container, hud) {
       p.setExpression('strain');
       // Cover shot only: heads lift toward the camera so eyes and
       // mouth read at 768 wide; live sweeping keeps eyes on stone.
-      const headLift = state.shotCam && state.view === 'cover' ? 1.0 : 0;
+      const headLift = state.shotCam && state.view === 'cover' ? 0.85 : 0;
       p.pose(t, broom, i * 1.0, state.sweeping === false ? 0.35 : 1, headLift);
     });
     // Skip behind the house, pointing down the sheet, shouting —
