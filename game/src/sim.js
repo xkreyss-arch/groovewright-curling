@@ -179,6 +179,30 @@ export function ghostOf(state, call) {
   return trail;
 }
 
+// Shot 03: a FJORD stone caught in EMBER's groove. A real simulated
+// sequence in one end (blue throws first, hammer red): FJORD guards
+// high, EMBER sweeps a carving draw low and cuts the gold groove,
+// then FJORD draws straight at the button, crosses the groove and is
+// bent off its line, frozen mid-bend. ghostTrail is the same release
+// re-simulated with the grooves removed (its intended path); lastTrail
+// is the path it really travelled. Every stone/score/charge is sim state.
+export function grooveShot() {
+  const state = freshState(MODES[0], SKIPS[0]);
+  const draw = (team, tx, ty, spin, carve = false) => throwStone(state, {
+    team, tx, ty, spin, sweep: true, carve,
+    power: sweptPower(powerForDistance(dist(HACK, { x: tx, y: ty }))),
+  }, { record: false });
+  draw('blue', 820, 300, -1);          // FJORD guard high
+  draw('red', 960, 580, 1, true);      // EMBER carves the groove low
+  const call = {
+    team: 'blue', kind: 'draw', tx: HOUSE.x, ty: HOUSE.y, spin: 0,
+    sweep: false, carve: false,
+    power: powerForDistance(dist(HACK, HOUSE)),
+  };
+  throwStone(state, call, { freezeAt: HOUSE.x - 168, freezeSpeed: 25 });
+  return snapshot(state, { caption: 'groove' });
+}
+
 // ------------------------------------------------------- decision branch
 //
 // Resume a frozen last stone two ways — brushed home, or left alone —
@@ -273,7 +297,6 @@ export function blueCall(state, rng) {
 //
 // Plays a whole match and keeps the four screenshot moments:
 //   price    end 5 — a red stone bent wide by red's own groove
-//   takeout  end 7 — blue's shot stone flying out on its recorded trail
 //   cover    end 8 — the last stone, frozen on the gold groove, with
 //            both decision branches already simulated
 //   end      after the sweep branch is played out: the final score
@@ -350,44 +373,10 @@ export function playMatch(seed, plan = {}) {
       }
 
       // End 7: when blue lies shot and red still has stones, red calls
-      // the takeout. The match throw plays out as called; the screenshot
-      // moment comes from a branch simulation off this exact state —
-      // peel the lane guard, then drive the shot stone out of the
-      // house and freeze it leaving, trail back to the impact. Same
-      // honest
-      // branch machinery as the cover's LEAVE IT / SWEEP IT outcomes:
-      // every stone, score and charge in the frame is simulated.
+      // the takeout and the match throw plays out as called.
       const shot = shotStone(state.stones);
       if (endNo === 7 && team === 'red' && shot && shot.team === 'blue'
-          && state.m.thrown.red >= 2 && !shots.takeout) {
-        for (const [peelAdd, peelDy, aimDy] of [[32, 60, 0], [14, 0, 0],
-            [20, 0, 0], [14, -24, 0]]) {
-          if (shots.takeout) break;
-          const branch = clone(state);
-          branch.hero = null; branch.struck = null;
-          const bShot = shotStone(branch.stones);
-          if (!bShot || bShot.team !== 'blue') break;
-          const guard = branch.stones.filter((st) => st.team === 'blue' && !st.dead
-              && st.x > 620 && st.x < bShot.x - 70 && Math.abs(st.y - bShot.y) < 64)
-            .sort((a, b) => Math.abs(a.y - bShot.y) - Math.abs(b.y - bShot.y))[0];
-          if (guard) {
-            throwStone(branch, {
-              team: 'red', tx: guard.x, ty: guard.y + peelDy,
-              power: clamp(powerForDistance(dist(HACK, guard)) + peelAdd, 5, 100),
-              spin: 0, sweep: true, carve: false,
-            }, { record: false });
-          }
-          const liveShot = shotStone(branch.stones);
-          if (!liveShot || liveShot.team !== 'blue') continue;
-          const r = throwStone(branch, {
-            team: 'red', kind: 'takeout', tx: liveShot.x, ty: liveShot.y + aimDy,
-            power: clamp(powerForDistance(dist(HACK, liveShot)) + 30, 5, 100),
-            spin: 0, sweep: true, carve: false,
-          }, { freezeOnStrike: true, record: false });
-          if (r.frozen && branch.struck) {
-            shots.takeout = snapshot(branch, { caption: 'takeout', scoreIntoEnd });
-          }
-        }
+          && state.m.thrown.red >= 2) {
         call = {
           team: 'red', tx: shot.x, ty: shot.y,
           power: clamp(powerForDistance(dist(HACK, shot)) + 30, 5, 100),
@@ -432,7 +421,7 @@ export function playMatch(seed, plan = {}) {
       + ` (into end ${scoreIntoEnd.red}-${scoreIntoEnd.blue}, hammer ${hammer})`);
     if (endNo === 7 && !plan.keepGoing) {
       const tight = Math.abs(state.m.score.red - state.m.score.blue) <= 1;
-      if (!tight || state.m.hammer !== 'red' || !shots.price || !shots.takeout) return null;
+      if (!tight || state.m.hammer !== 'red' || !shots.price) return null;
     }
     if (endNo === 8) {
       shots.end = snapshot(state, { caption: 'end', scoreIntoEnd, result: clone(result) });
@@ -443,7 +432,7 @@ export function playMatch(seed, plan = {}) {
   const ok = cover
     && Math.abs(cover.scoreIntoEnd.red - cover.scoreIntoEnd.blue) <= 1
     && cover.m.hammer === 'red'
-    && shots.price && shots.takeout && shots.end
+    && shots.price && shots.end
     && cover.sweepBranch.winner === 'red'
     && cover.leaveBranch.winner !== 'red';
   if (ok || plan.keepGoing) return { seed, shots, log, final: clone(state.m), ok };

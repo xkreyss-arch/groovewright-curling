@@ -3,7 +3,7 @@
 //
 // Regression guard for the cover bug where the yellow groove
 // headline rendered behind the bottom bar. For each of the four dossier screenshots this
-// loads the real shot (?shot=cover|topdown|takeout|end) in headless
+// loads the real shot (?shot=cover|topdown|groove|end) in headless
 // Chromium at the screenshot size, reads the on-screen box of every
 // visible HUD element through the ?hudrects=1 hook in main.js, and
 // proves no label or HUD box overlaps another and every box lies
@@ -24,7 +24,7 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const gameDir = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SHOTS = ['cover', 'topdown', 'takeout', 'end'];
+const SHOTS = ['cover', 'topdown', 'groove', 'end'];
 const FRAME = { width: 1280, height: 720 };
 
 function findChrome() {
@@ -148,6 +148,8 @@ for (const shot of SHOTS) {
       if (shot === 'cover') {
         const tag = boxes.find((b) => b.id === 'hud-groove-tag');
         assert.ok(tag, 'cover: groove headline is visible');
+        assert.equal(tag.text, 'SWEEP A GOLD GROOVE.\nLATER STONES RIDE IT.',
+          'cover: headline is exactly two lines');
         // The headline is the biggest text in the frame and sits
         // above the bottom inventory strip.
         const biggest = Math.max(...boxes.map((b) => b.fontSize || 0));
@@ -158,6 +160,12 @@ for (const shot of SHOTS) {
           'cover: headline sits above the inventory strip');
         assert.ok(strip.left <= 1 && strip.right >= FRAME.width - 1,
           'cover: inventory strip spans the whole bottom');
+      }
+      if (shot === 'groove') {
+        const tag = boxes.find((b) => b.id === 'hud-groove-tag');
+        assert.ok(tag, 'groove: label is visible');
+        assert.equal(tag.text, 'THEIR STONE, OUR GROOVE',
+          'groove: exact label');
       }
       if (shot === 'topdown') {
         // Exactly four labels, and no smaller duplicate of the

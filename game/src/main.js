@@ -8,7 +8,7 @@
 // camera and the same 3D scene seen from directly above. Menu and
 // puzzle screens are HUD-style panels over that live arena.
 //
-// Screenshot shots (?shot=cover|topdown|takeout|end|menu|puzzles)
+// Screenshot shots (?shot=cover|topdown|groove|end|menu|puzzles)
 // freeze honest moments of one recorded match simulated through the
 // real physics (sim.js) — states a player reaches by playing. Every
 // number on screen comes out of that simulation, never hand-set.
@@ -23,7 +23,7 @@ import {
   spendCharge, canCarve, MODES, SKIPS,
 } from './rules.js';
 const NAMES = { red: 'EMBER', blue: 'FJORD' };
-import { recordedMatch, freshState, ghostOf, branchOutcome } from './sim.js';
+import { recordedMatch, freshState, ghostOf, branchOutcome, grooveShot } from './sim.js';
 import { createScene3D } from './scene3d.js';
 import { PUZZLES, puzzleSolved } from './puzzles.js';
 import {
@@ -211,7 +211,7 @@ function drawShot3D(kind, snap, t) {
       // above); the groove sentence lives on the cover only, so it
       // is never a smaller duplicate here.
       grooveTag: kind === 'cover'
-        ? 'SWEEP CARVES\nA GOLD GROOVE.\nEVERY LATER STONE\nRIDES IT.' : '',
+        ? 'SWEEP A GOLD GROOVE.\nLATER STONES RIDE IT.' : '',
       grooveTagAt: tagAt,
       grooveTagLarge: kind === 'cover',
       // Cover headline: the biggest text in the frame, beside the
@@ -227,21 +227,30 @@ function drawShot3D(kind, snap, t) {
     }, t);
     return;
   }
-  if (kind === 'takeout') {
+  if (kind === 'groove') {
+    // Shot 03: FJORD's draw at the button, caught in EMBER's gold
+    // groove and bent off its line. Dashed = intended path (same
+    // release, grooves removed, sim.js ghostOf); solid blue = the
+    // path it really travelled (lastTrail). Label on empty ice.
     s3.render({
       ...base,
-      view: 'takeout',
-      predicted: [],
+      view: 'groove',
+      sweeping: false,
+      trailColor: 0x2456d6,
+      predicted: snap.ghostTrail ?? [],
+      predictedDashed: true,
       ghost: [],
       branches: null,
       shout: '',
-      banner: 'TAKEOUT!', // the struck stone is mid-flight out of the house
-      // No tag on the collision: the frame must read on its own.
-      grooveTag: '',
-      grooveTagAt: null,
+      banner: '',
+      grooveTag: 'THEIR STONE, OUR GROOVE',
+      grooveTagAt: hero,
+      grooveTagMedium: true,
+      grooveTagOffset: [335, 235],
+      ghostTag: '',
       phaseLabel: `END ${m.end} OF ${m.endsTotal}`,
-      status: `EMBER ${m.score.red}–${m.score.blue} FJORD · HAMMER EMBER · STONE ${m.thrown.red + m.thrown.blue} OF 16`,
-      controls: snap.lastCall ? { ...snap.lastCall, sweeping: true } : null,
+      status: `FJORD DRAW BENT BY EMBER'S GROOVE \u00B7 STONE ${m.thrown.red + m.thrown.blue} OF 16`,
+      controls: null,
       hint: '',
     }, t);
     return;
@@ -271,6 +280,7 @@ function drawShot(kind) {
   if (kind === 'menu') { drawMenu(t); return; }
   if (kind === 'puzzles') { drawPuzzleSelect(t); return; }
   showOverlay(null);
+  if (kind === 'groove') { drawShot3D(kind, grooveShot(), t); return; }
   const match = recordedMatch(RECORDED);
   const snap = match.shots[kind === 'topdown' ? 'cover' : kind];
   if (!snap) return;
@@ -1286,7 +1296,8 @@ if (shot) {
         const r = el.getBoundingClientRect();
         return { id: el.id, left: r.left, top: r.top, right: r.right,
           bottom: r.bottom, width: r.width, height: r.height,
-          fontSize: parseFloat(getComputedStyle(el).fontSize) };
+          fontSize: parseFloat(getComputedStyle(el).fontSize),
+          text: el.textContent };
       })
       .filter((b) => b.width > 0 && b.height > 0);
     const pre = document.createElement('pre');

@@ -110,8 +110,9 @@ help-text placement, perf budget).
 states in headless Chromium and proves no label or HUD box overlaps
 another in any of them.
 
-Screenshot states (`?shot=cover|topdown|price|takeout|end|menu`) come from one
-recorded match simulated through the real physics (`game/src/sim.js`):
+Screenshot states (`?shot=cover|topdown|groove|end|menu`) come from one
+recorded match simulated through the real physics (`game/src/sim.js`),
+plus shot 03: a FJORD draw bent off its intended line by EMBER's groove:
 a tight score into end 8, blue lying shot, and the last red stone frozen
 on its gold groove. The cover's decision panel prices both choices —
 sweep it home or leave it — by simulating each branch to rest, so the
