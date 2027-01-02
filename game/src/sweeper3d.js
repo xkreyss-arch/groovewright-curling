@@ -212,18 +212,30 @@ const foldShade = (theta, waves, depth) =>
 const shaded = (base, k) => base.clone().multiplyScalar(k);
 function jacketColor(theta, t, ft, v) {
   const f = frontness(theta);
-  if (sideness(theta) > 0.93) return shaded(C.jacketDark, foldShade(theta, 9, 0.18));
+  // Fabric detail (step 4): a dark zip with pale teeth down the
+  // chest front, a white chest band, stitched side seams and
+  // deeper hanging folds with horizontal wrinkle shading, so the
+  // kit reads as cloth at 768 px, not flat doll paint.
+  if (f > 0.992) return shaded(C.jacketDark, 0.55); // zip tape
+  if (f > 0.986) return shaded(C.stripeWhite, 0.75); // zip teeth
+  if (t > 0.625 && t < 0.665 && f > -0.2) return shaded(C.stripeWhite, 0.88 * foldShade(theta, 9, 0.16));
+  if (sideness(theta) > 0.93) return shaded(C.jacketDark, foldShade(theta, 9, 0.20));
+  if (sideness(theta) > 0.885 && sideness(theta) < 0.905)
+    return shaded(C.stripeWhite, 0.55); // side-seam stitching
   const base = f < -0.55 ? C.jacketDark : C.jacket;
-  return shaded(base, foldShade(theta, 9, 0.22));
+  const wrinkle = 1 - 0.07 * Math.max(0, Math.sin(t * 46 + theta * 2)) ** 2;
+  return shaded(base, foldShade(theta, 9, 0.30) * wrinkle);
 }
 // Sleeves: loose jacket cloth with the same folds, a white cuff
 // band and a darker elbow crease where the arm bends.
 const sleeveColor = (theta, t, ft, v) => {
+  if (t > 0.18 && t < 0.215) return shaded(C.stripeWhite, 0.88); // sleeve band
   if (t > 0.84 && t < 0.90) return C.stripeWhite;
   if (t > 0.52 && t < 0.60) return shaded(C.jacketDark, foldShade(theta, 7, 0.2));
   return jacketColor(theta, t, ft, v);
 };
 const trouserColor = (theta) => {
+  if (sideness(theta) > 0.99) return shaded(C.stripeWhite, 0.60); // trouser side stripe
   const crease = frontness(theta) > 0.965 ? 1.35 : 1; // pressed front crease
   const base = frontness(theta) > 0.6 ? C.trousersHi : C.trousers;
   return shaded(base, foldShade(theta, 8, 0.30) * crease);
@@ -233,7 +245,7 @@ const skinColor = (theta) => (frontness(theta) < -0.4 ? C.skinShadow : C.skin);
 // finger grooves across the fist where the fingers wrap the grip.
 const handColor = (theta, t) => {
   const groove = [0.885, 0.925, 0.965].some((g) => Math.abs(t - g) < 0.012);
-  return groove ? shaded(C.skin, 0.62) : C.skin;
+  return groove ? shaded(C.skin, 0.45) : shaded(C.skin, 0.94 + 0.06 * Math.max(0, frontness(theta)));
 };
 
 // ---------------------------------------------------------------- the body
@@ -377,8 +389,18 @@ export function buildSweeper(team = 'red', variant = 0) {
   const { bones, skeleton, root } = buildSkeleton();
   const geometry = buildBodyGeometry();
   const material = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.72, metalness: 0.0,
+    vertexColors: true, roughness: 0.78, metalness: 0.0,
   });
+  // Rim light (step 4): a warm fresnel edge in the shader lifts
+  // every player off the pale ice, strongest at silhouette edges,
+  // zero face-on so faces and kit colours stay true.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+       float gwFres = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 3.0);
+       totalEmissiveRadiance += vec3(1.0, 0.82, 0.58) * gwFres * 0.28;`);
+  };
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.castShadow = true;
   mesh.receiveShadow = false; // no black broom shadow across faces at 768px
@@ -429,6 +451,21 @@ export function buildSweeper(team = 'red', variant = 0) {
     cheek.position.set(sx * 0.052, -0.030, 0.090);
     bones.head.add(cheek);
   }
+  // Different faces per player (step 4): beards, long side hair or
+  // a clean jaw by variant, so teammates are not clones.
+  if (variant % 3 === 0) { // beard along the jaw
+    const beard = new THREE.Mesh(new THREE.SphereGeometry(0.082, 14, 10), hairMat);
+    beard.scale.set(0.86, 0.60, 0.86);
+    beard.position.set(0, -0.078, 0.016);
+    bones.head.add(beard);
+  } else if (variant % 3 === 1) { // long hair falls beside the cheeks
+    for (const sx of [-1, 1]) {
+      const fall = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), hairMat);
+      fall.scale.set(0.55, 2.1, 0.8);
+      fall.position.set(sx * 0.088, -0.055, -0.010);
+      bones.head.add(fall);
+    }
+  }
   // Nose: small skin-toned bump proud of the loft, lit like skin.
   const noseMesh = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 10),
     new THREE.MeshStandardMaterial({ color: SKINS[variant % SKINS.length], roughness: 0.7 }));
@@ -475,10 +512,28 @@ export function buildSweeper(team = 'red', variant = 0) {
   // at 768px; a jacket-colour dome with a folded accent band and a
   // small pompom reads as kit, never as a hole, and leaves brow,
   // eyes and mouth on clear skin below the band.
+  // Knitted beanie: ribbed canvas texture (own art) tinted by kit.
+  if (!buildSweeper.knitTex && typeof document !== 'undefined') {
+    const cv = document.createElement('canvas');
+    cv.width = 128; cv.height = 64;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#f2f2f2'; ctx.fillRect(0, 0, 128, 64);
+    for (let x = 0; x < 128; x += 8) {
+      ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(x, 0, 3, 64);
+      ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x + 4, 0, 2, 64);
+    }
+    for (let y = 0; y < 64; y += 8) {
+      ctx.fillStyle = 'rgba(0,0,0,0.10)'; ctx.fillRect(0, y, 128, 2);
+    }
+    buildSweeper.knitTex = new THREE.CanvasTexture(cv);
+    buildSweeper.knitTex.wrapS = buildSweeper.knitTex.wrapT = THREE.RepeatWrapping;
+    buildSweeper.knitTex.repeat.set(3, 1);
+    buildSweeper.knitTex.colorSpace = THREE.SRGBColorSpace;
+  }
   const beanieMat = new THREE.MeshStandardMaterial({
-    color: kit.jacket, roughness: 0.85 });
+    color: kit.jacket, map: buildSweeper.knitTex || null, roughness: 0.92 });
   const bandMat = new THREE.MeshStandardMaterial({
-    color: kit.accent, roughness: 0.85 });
+    color: kit.accent, map: buildSweeper.knitTex || null, roughness: 0.92 });
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(0.156, 20, 14, 0, Math.PI * 2, 0, 1.78), beanieMat);
   dome.position.set(0, 0.032, 0.018);

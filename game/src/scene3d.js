@@ -797,6 +797,11 @@ export function createScene3D(container, hud) {
   const faceFill = new THREE.DirectionalLight(0xfff6e8, 0.85);
   faceFill.position.set(-5, 3.2, -6);
   scene.add(faceFill);
+  // Warm rim/back light from behind the house: player shoulders
+  // and beanies edge-light against the ice in cover/end shots.
+  const rim = new THREE.DirectionalLight(0xffd9a8, 1.15);
+  rim.position.set(2.5, 4.5, 9);
+  scene.add(rim);
   scene.add(new THREE.AmbientLight(0xeaf2fb, 0.38));
 
   const arenaRefs = buildArena(scene);
