@@ -152,7 +152,11 @@ function drawShot3D(kind, snap, t) {
   const s3 = arena();
   const m = snap.m;
   const hero = snap.hero ? snap.stones[snap.stones.length - 1] : null;
+  // Screenshot-direction variants: ?shot=cover&cam=A|B|C picks a
+  // camera from scene3d SHOT_CAMS; no &cam = the picked default.
+  const camVariant = new URLSearchParams(location.search).get('cam');
   const base = {
+    shotCam: true, camVariant,
     m, stones: snap.stones, grooves: snap.grooves, hero,
     trail: snap.lastTrail ?? [], struck: snap.struck ?? null,
     sweeping: true,
@@ -184,13 +188,13 @@ function drawShot3D(kind, snap, t) {
     const annotations = kind === 'topdown' && shotStone ? [
       { text: `${NAMES[countingNow.team]} COUNTS ${countingNow.points} · ` +
           `${metres(distButton(shotStone))} m TO BUTTON`,
-        at: shotStone, dx: 30, dy: -86 },
+        at: shotStone, dx: 90, dy: -70 },
       { text: `LAST STONE · ${metres(distButton(hero))} m TO BUTTON`,
-        at: hero, dx: -170, dy: -104 },
+        at: hero, dx: 60, dy: 138 },
       { text: `SWEEP IT: ${branchLabel(snap.sweepBranch, isLastStoneOfMatch(m))}`,
-        at: sweepTrail[sweepTrail.length - 1], dx: -30, dy: 112 },
+        at: sweepTrail[sweepTrail.length - 1], dx: -40, dy: 104 },
       { text: `LEAVE IT: ${branchLabel(snap.leaveBranch, isLastStoneOfMatch(m))}`,
-        at: leaveTrail[leaveTrail.length - 1], dx: -60, dy: -84 },
+        at: leaveTrail[leaveTrail.length - 1], dx: -30, dy: -92 },
     ] : null;
     s3.render({
       ...base,
