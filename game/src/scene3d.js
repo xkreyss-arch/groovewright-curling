@@ -45,9 +45,10 @@ export const SHOT_CAMS = {
     C: { pos: [0.00, 9.60, -3.55], tgt: [0.00, 0, -3.55], fov: 48 },
   },
   groove: {
-    // A/B/D trials 2 Jan: A picked (sep 213px at 768, start clear
-    // of the minimap, house bottom margin largest of the three).
-    C: { pos: [4.50, 4.00, 1.50], tgt: [1.00, 0, -2.25], fov: 48 },
+    // HIT AND STAY (2 Jan): high three-quarter, ~40 degrees, house
+    // fills about 70% of the frame; red at the centre, blue flying
+    // out, groove leading in, no stone cut by the frame.
+    C: { pos: [-0.78, 2.95, -3.05], tgt: [0.25, 0, 0.15], fov: 44 },
   },
   end: {
     C: { pos: [-1.60, 1.50, -3.78], tgt: [0.84, 0.52, 0.12], fov: 48 },
@@ -1175,13 +1176,31 @@ export function createScene3D(container, hud) {
       fxGroup.add(sprayAt(hero.x + 55, hero.y - 48, 90, 42, 6789));
       fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 90, 42, 24680));
     }
+    if (state.impactBurst) {
+      // Small sharp ice burst at the impact point: short flat
+      // spikes radiating on the ice, never hiding a stone or the
+      // button. Deterministic angles/lengths, shot 03 only.
+      const c = state.impactBurst;
+      for (let i = 0; i < 11; i++) {
+        const a = i * 2.39996 + 0.35;           // golden-angle spread
+        const len = 17 + (i % 4) * 6;           // game px, short
+        const spike = ribbon([
+          { x: c.x + Math.cos(a) * 13, y: c.y + Math.sin(a) * 13 },
+          { x: c.x + Math.cos(a) * len, y: c.y + Math.sin(a) * len },
+        ], 0.045, i % 3 ? 0xffffff : 0xffd34d, 0.95, 0.035);
+        if (spike) fxGroup.add(spike);
+      }
+    }
     if (struck && struck.trail && struck.trail.length > 1) {
       // One flat streak on the ice from the impact point to the
       // struck stone, and nothing else: no ghost copies, no rings,
       // no burst sprite. Only solid stones are ever on the sheet,
       // so the eye reads shooter -> impact -> stone flying out.
       const teamCore = struck.team === 'red' ? 0xe03434 : 0x2f6df0;
-      const streak = ribbon(struck.trail, 0.36, teamCore, 0.92, 0.018);
+      const streak = ribbon(struck.trail,
+        state.impactBurst ? 0.40 : 0.34,
+        state.impactBurst ? 0x6ea8ff : teamCore, 0.95,
+        state.impactBurst ? 0.09 : 0.018);
       if (streak) fxGroup.add(streak);
     }
     scene.add(fxGroup);
@@ -1276,6 +1295,13 @@ export function createScene3D(container, hud) {
       const v = toWorld(s.x, s.y);
       obj.position.set(v.x, 0, v.z);
       obj.rotation.y = -(s.angle || 0);
+      // Shot 03 only: the knocked-out stone rides slightly tilted
+      // as it flies out; every other stone sits flat.
+      const tilt = state.tiltStruck && state.struck &&
+        s.team === state.struck.team &&
+        Math.abs(s.x - state.struck.x) < 1 && Math.abs(s.y - state.struck.y) < 1;
+      obj.rotation.z = tilt ? 0.16 : 0;
+      obj.rotation.x = tilt ? -0.07 : 0;
     });
     for (let i = stones.length; i < stonePool.length; i++) {
       stonePool[i].red.visible = stonePool[i].blue.visible = false;
@@ -1510,7 +1536,22 @@ export function createScene3D(container, hud) {
       // trail (impact -> current position), never hand-aimed, so the
       // composition follows whatever takeout the state holds.
       const struck = state.struck;
-      if (struck && struck.trail && struck.trail.length > 1) {
+      if (state.impactBurst) {
+      // Small sharp ice burst at the impact point: short flat
+      // spikes radiating on the ice, never hiding a stone or the
+      // button. Deterministic angles/lengths, shot 03 only.
+      const c = state.impactBurst;
+      for (let i = 0; i < 11; i++) {
+        const a = i * 2.39996 + 0.35;           // golden-angle spread
+        const len = 17 + (i % 4) * 6;           // game px, short
+        const spike = ribbon([
+          { x: c.x + Math.cos(a) * 13, y: c.y + Math.sin(a) * 13 },
+          { x: c.x + Math.cos(a) * len, y: c.y + Math.sin(a) * len },
+        ], 0.045, i % 3 ? 0xffffff : 0xffd34d, 0.95, 0.035);
+        if (spike) fxGroup.add(spike);
+      }
+    }
+    if (struck && struck.trail && struck.trail.length > 1) {
         const impact = toWorld(struck.trail[0].x, struck.trail[0].y);
         const flown = toWorld(struck.x, struck.y);
         const dir = flown.clone().sub(impact); dir.y = 0;

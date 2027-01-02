@@ -286,41 +286,39 @@ function drawShot3D(kind, snap, t) {
     return;
   }
   if (kind === 'groove') {
-    // How far the groove bent their stone: resume the frozen stone
-    // to rest (branchOutcome) and measure against where the same
-    // release stops with no groove (ghostTrail end), in metres at
-    // the sheet's own scale (house radius 152px = 1.83m).
-    const rest = branchOutcome(snap, false).heroRest;
-    const ghostEnd = snap.ghostTrail[snap.ghostTrail.length - 1];
-    const bentM = (Math.hypot(rest.x - ghostEnd.x, rest.y - ghostEnd.y)
-      * 1.83 / HOUSE.r12).toFixed(2);
-    // Shot 03: FJORD's draw at the button, caught in EMBER's gold
-    // groove and bent off its line. Dashed = intended path (same
-    // release, grooves removed, sim.js ghostOf); solid blue = the
-    // path it really travelled (lastTrail). Both paths share the
-    // visible hack start; label sits on the boards, clear of every
-    // stone and both paths.
+    // Shot 03 HIT AND STAY: frozen 18 ticks after impact from the
+    // real simulated throw in sim.js grooveShot — EMBER red at the
+    // centre (17px from the button), FJORD blue knocked outward
+    // (83px from the button, edge gap 51px, about one stone width),
+    // one solid blue streak back to the impact point, the gold
+    // groove leading into the red stone. Exactly two labels, both
+    // clear of the stones and the groove; no other HUD in this shot.
+    const blue = snap.stones[0];
     s3.render({
       ...base,
       view: 'groove',
       sweeping: false,
-      trailColor: 0x2456d6,
-      predicted: snap.ghostTrail ?? [],
-      predictedDashed: true,
+      trail: [],
+      predicted: [],
+      predictedDashed: false,
       ghost: [],
       branches: null,
       plan: null,
-      minimap: true,
-      readout: `GROOVE BENT IT ${bentM} m OFF LINE`,
+      minimap: false,
+      inventory: '',
+      impactBurst: snap.impact,
+      tiltStruck: true,
+      annotations: [
+        { text: 'KNOCKED OUT', at: blue, dx: 170, dy: -110 },
+        { text: 'OUR STONE HOLDS THE CENTER', at: hero, dx: 230, dy: 190 },
+      ],
+      readout: '',
       shout: '',
       banner: '',
-      grooveTag: 'THEIR STONE, OUR GROOVE',
-      grooveTagAt: hero,
-      grooveTagMedium: true,
-      grooveTagOffset: [262, 98],
+      grooveTag: '',
       ghostTag: '',
-      phaseLabel: `END ${m.end} OF ${m.endsTotal}`,
-      status: `FJORD DRAW BENT BY EMBER'S GROOVE \u00B7 STONE ${m.thrown.red + m.thrown.blue} OF 16`,
+      phaseLabel: '',
+      status: '',
       controls: null,
       hint: '',
     }, t);

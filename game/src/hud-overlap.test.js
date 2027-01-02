@@ -159,7 +159,7 @@ for (const shot of SHOTS) {
       assert.equal(innerHeight, FRAME.height, `${shot}: viewport height`);
       // Delivery carries exactly two compact HUD boxes (score/end/
       // hammer + inventory); the other shots carry three or more.
-      assert.ok(boxes.length >= (shot === 'delivery' ? 2 : 3),
+      assert.ok(boxes.length >= (shot === 'delivery' || shot === 'groove' ? 2 : 3),
         `${shot}: expected HUD boxes, got ${boxes.length}`);
       for (const b of boxes) {
         assert.ok(b.left >= -0.5 && b.top >= -0.5 &&
@@ -175,7 +175,7 @@ for (const shot of SHOTS) {
       // Delivery: exactly the thrower and his stone are in front of
       // the low front camera; everyone else is behind it.
       assert.ok(Array.isArray(entities) &&
-        entities.length >= (shot === 'delivery' ? 2 : 3),
+        entities.length >= (shot === 'delivery' || shot === 'groove' ? 2 : 3),
         `${shot}: expected stone/player boxes, got ${entities?.length}`);
       assert.ok(entities.some((e) => e.kind === 'stone'),
         `${shot}: stone boxes present`);
@@ -202,17 +202,13 @@ for (const shot of SHOTS) {
           'cover: inventory strip spans the whole bottom');
       }
       if (shot === 'groove') {
-        const tag = boxes.find((b) => b.id === 'hud-groove-tag');
-        assert.ok(tag, 'groove: label is visible');
-        assert.equal(tag.text, 'THEIR STONE, OUR GROOVE',
-          'groove: exact label');
-        // Final round: minimap top-right + real bend readout.
-        const mm = boxes.find((b) => b.id === 'hud-minimap');
-        assert.ok(mm && mm.left > FRAME.width / 2 && mm.top < 100,
-          'groove: minimap top-right');
-        const readout = boxes.find((b) => b.id === 'hud-readout');
-        assert.ok(readout && /GROOVE BENT IT [0-9.]+ m OFF LINE/
-          .test(readout.text), 'groove: bend readout with metres');
+        // HIT AND STAY: exactly two labels, nothing else.
+        const notes = boxes.filter((b) => b.id.startsWith('hud-note-'));
+        assert.equal(notes.length, 2, 'groove: exactly two labels');
+        assert.deepEqual(notes.map((b) => b.text).sort(),
+          ['KNOCKED OUT', 'OUR STONE HOLDS THE CENTER'],
+          'groove: exact label texts');
+        assert.equal(boxes.length, 2, 'groove: no other HUD boxes');
       }
       if (shot === 'cover') {
         // Final round density: minimap top-right, OPTIONS BEFORE THE THROW

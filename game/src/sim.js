@@ -64,6 +64,7 @@ export function snapshot(state, meta = {}) {
     m: state.m, stones: state.stones, grooves: state.grooves,
     throwId: state.throwId, lastTrail: state.lastTrail, lastCall: state.lastCall ?? null,
     ghostTrail: state.ghostTrail, struck: state.struck,
+    impact: state.impact ?? null,
   }), hero: state.hero ? clone(state.hero) : null, ...meta };
 }
 
@@ -96,6 +97,8 @@ export function throwStone(state, call, opts = {}) {
   const trail = [{ x: stone.x, y: stone.y }];
   const struckTrail = [];
   let struckStone = null;
+  let impactTick = -1;
+  state.impact = null;
   let frozen = false;
   let ticks = 0;
 
@@ -117,6 +120,8 @@ export function throwStone(state, call, opts = {}) {
       if (s !== stone && s.team !== stone.team && before[i] <= 4 && speed(s) > 25 && !struckStone
           && dist(beforePos[i], HOUSE) <= HOUSE.r12) {
         struckStone = s;
+        impactTick = ticks;
+        state.impact = { ...beforePos[i] };
         struckTrail.push({ ...beforePos[i] });
       }
     });
@@ -134,6 +139,13 @@ export function throwStone(state, call, opts = {}) {
     if (opts.freezeOnStrike && struckStone && struckTrail.length >= 20
         && dist(struckStone, HOUSE) > HOUSE.r12 + 18
         && speed(struckStone) > 9) {
+      frozen = true;
+      break;
+    }
+    // Freeze a fixed number of ticks after the impact: the frame
+    // just after the hit, shooter settling, struck stone leaving.
+    if (opts.freezeAfterImpact && impactTick > 0
+        && ticks - impactTick >= opts.freezeAfterImpact) {
       frozen = true;
       break;
     }
@@ -179,27 +191,41 @@ export function ghostOf(state, call) {
   return trail;
 }
 
-// Shot 03: a FJORD stone caught in EMBER's groove. A real simulated
-// sequence in one end (blue throws first, hammer red): FJORD guards
-// high, EMBER sweeps a carving draw low and cuts the gold groove,
-// then FJORD draws straight at the button, crosses the groove and is
-// bent off its line, frozen mid-bend. ghostTrail is the same release
-// re-simulated with the grooves removed (its intended path); lastTrail
-// is the path it really travelled. Every stone/score/charge is sim state.
+// Shot 03 HIT AND STAY: EMBER's red stone rides the gold groove,
+// hits FJORD's blue stone on the button, stays in the centre, and
+// the blue stone is knocked out of the house. A real simulated
+// sequence in one end (blue throws first, hammer red), found by
+// searching throw parameters through this same physics:
+//   1. FJORD draws to the button (aim 1015,418, spin 0, swept):
+//      rests at (1013,403), 29px from the button centre, covering it.
+//   2. EMBER carves the gold groove through the house (aim
+//      1240,500, spin -1, swept, carve): the stone runs out the
+//      back and is removed, the groove bed leads into the centre.
+//   3. FJORD's guard is hogged short and removed.
+//   4. EMBER throws the hit (aim 988,331, spin 1, takeout weight
+//      powerForDistance+28, unswept), frozen 18 ticks after impact:
+//      red 17px from the centre, blue 81px out and moving outward,
+//      edge gap 50px (about one stone width). Played to rest, red
+//      settles 18px from the centre and blue leaves the sheet.
+// Every position is sim state; nothing is hand-placed.
 export function grooveShot() {
   const state = freshState(MODES[0], SKIPS[0]);
   const draw = (team, tx, ty, spin, carve = false) => throwStone(state, {
     team, tx, ty, spin, sweep: true, carve,
     power: sweptPower(powerForDistance(dist(HACK, { x: tx, y: ty }))),
   }, { record: false });
-  draw('blue', 820, 300, -1);          // FJORD guard high
-  draw('red', 960, 580, 1, true);      // EMBER carves the groove low
+  draw('blue', 1015, 418, 0);          // FJORD on the button
+  draw('red', 1240, 500, -1, true);    // EMBER carves the groove through
+  throwStone(state, {                  // FJORD guard hogged, removed
+    team: 'blue', tx: 700, ty: 300, spin: -1, sweep: false, carve: false,
+    power: powerForDistance(dist(HACK, { x: 700, y: 300 })) - 14,
+  }, { record: false });
   const call = {
-    team: 'blue', kind: 'draw', tx: HOUSE.x, ty: HOUSE.y, spin: 0,
+    team: 'red', kind: 'takeout', tx: HOUSE.x, ty: 331, spin: 1,
     sweep: false, carve: false,
-    power: powerForDistance(dist(HACK, HOUSE)),
+    power: powerForDistance(dist(HACK, { x: HOUSE.x, y: 331 })) + 28,
   };
-  throwStone(state, call, { freezeAt: HOUSE.x - 168, freezeSpeed: 25 });
+  throwStone(state, call, { record: false, freezeAfterImpact: 18 });
   return snapshot(state, { caption: 'groove' });
 }
 

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { HOUSE, HACK, SHEET, STONE_R, CARVE_CHARGES, GROOVE_RADIUS, makeRng } from './config.js';
 import { newStone, stepStone, collideStones, cullStones, anyMoving, carveGroove, grooveSteer, speed } from './physics.js';
 import { newMatch, nextThrower, finishEnd, scoreEnd, cpuCall, releaseVelocity, spendCharge, canCarve, stonesLeft, stoneAccounting, MODES, SKIPS } from './rules.js';
-import { grooveShot } from './sim.js';
+import { grooveShot, branchOutcome } from './sim.js';
 
 let seq = 0;
 // Throw one stone through the same physics the game loop uses.
@@ -240,41 +240,43 @@ test('shot 02 price: own groove bends the draw wide, counts and charges klop', (
   assert.equal(m.skip.name, 'MILO MOSS', 'CPU skip differs from the cover (Vera Vane)');
 });
 
-test('shot 03 groove: FJORD stone bent off its intended line by EMBER groove', () => {
-  // Exact ?shot=groove state (sim.js grooveShot): FJORD guards,
-  // EMBER carves, FJORD draws at the button and is caught.
+test('shot 03 HIT AND STAY: red hits blue out and holds the centre', () => {
+  // Exact ?shot=groove state (sim.js grooveShot): FJORD blue on the
+  // button, EMBER carves the gold groove through, FJORD guard hogged,
+  // EMBER red hits blue and stays, frozen 18 ticks after impact.
   const snap = grooveShot();
   const hero = snap.hero;
-  const ghost = snap.ghostTrail;
-  const gEnd = ghost[ghost.length - 1];
-  const gNear = ghost.reduce((a, p) =>
-    Math.abs(p.x - hero.x) < Math.abs(a.x - hero.x) ? p : a, ghost[0]);
-  const div = Math.abs(hero.y - gNear.y);
-  const dGroove = Math.min(...snap.grooves
-    .filter((g) => g.team === 'red')
-    .map((g) => Math.hypot(g.x - hero.x, g.y - hero.y)));
-  console.log(`shot03: hero (${hero.x.toFixed(0)},${hero.y.toFixed(0)}) ` +
-    `intended (${gNear.x.toFixed(0)},${gNear.y.toFixed(0)}) div=${div.toFixed(0)} ` +
-    `ghostEnd (${gEnd.x.toFixed(0)},${gEnd.y.toFixed(0)}) dGroove=${dGroove.toFixed(0)} ` +
-    `grooves red=${snap.grooves.filter((g) => g.team === 'red').length}`);
-  assert.equal(hero.team, 'blue', 'the bent stone is FJORD');
+  const blue = snap.stones[0];
+  const dC = (s) => Math.hypot(s.x - HOUSE.x, s.y - HOUSE.y);
+  const gap = Math.hypot(hero.x - blue.x, hero.y - blue.y) - 2 * STONE_R;
+  const radial = ((blue.x - HOUSE.x) * blue.vx + (blue.y - HOUSE.y) * blue.vy) / dC(blue);
+  console.log(`shot03 hitstay: red (${hero.x.toFixed(0)},${hero.y.toFixed(0)}) dC=${dC(hero).toFixed(1)} ` +
+    `blue (${blue.x.toFixed(0)},${blue.y.toFixed(0)}) dC=${dC(blue).toFixed(1)} gap=${gap.toFixed(1)} ` +
+    `impact (${snap.impact.x.toFixed(0)},${snap.impact.y.toFixed(0)}) grooves=${snap.grooves.length}`);
+  assert.equal(hero.team, 'red', 'the shooter is EMBER red');
+  assert.ok(dC(hero) <= 24, `red sits at the centre (${dC(hero).toFixed(1)}px)`);
+  assert.ok(Math.hypot(snap.impact.x - HOUSE.x, snap.impact.y - HOUSE.y) <= 34,
+    'blue was on the button at impact');
+  assert.ok(dC(blue) > 70 && radial > 10, 'blue is moving outward');
+  assert.ok(gap > 36 && gap < 66, `gap about one stone width (${gap.toFixed(1)}px)`);
+  assert.equal(snap.struck.team, 'blue', 'struck stone is FJORD blue');
+  assert.ok(snap.struck.trail.length >= 10, 'one solid streak back to impact');
   assert.ok(snap.grooves.length >= 30 &&
     snap.grooves.every((g) => g.team === 'red'), 'groove is EMBER only');
-  assert.ok(dGroove <= GROOVE_RADIUS, 'hero is caught in the groove');
-  assert.ok(div > 90, `bent visibly off its intended line (${div.toFixed(0)}px)`);
-  assert.ok(Math.hypot(gEnd.x - HOUSE.x, gEnd.y - HOUSE.y) <= HOUSE.button,
-    'intended path ends on the button');
-  assert.equal(snap.lastTrail[snap.lastTrail.length - 1].x, hero.x,
-    'solid real path ends at the hero stone');
-  for (const s of snap.stones) {
-    assert.equal(s.dead, false, `${s.team} stone on sheet`);
-    assert.ok(s.x - STONE_R > SHEET.x && s.x + STONE_R < SHEET.x + SHEET.w &&
-      s.y - STONE_R > SHEET.y && s.y + STONE_R < SHEET.y + SHEET.h,
-      `${s.team} stone wholly on the sheet`);
-  }
-  assert.deepEqual(snap.m.thrown, { red: 1, blue: 2 });
+  const dGroove = Math.min(...snap.grooves.map((g) =>
+    Math.hypot(g.x - hero.x, g.y - hero.y)));
+  assert.ok(dGroove <= 60, `groove leads into the red stone (${dGroove.toFixed(0)}px)`);
+  assert.deepEqual(snap.m.thrown, { red: 2, blue: 2 });
   assert.equal(snap.m.charges.red, 2, 'EMBER spent one carve charge');
-  assert.equal(snap.m.charges.blue, 3, 'FJORD charges untouched');
+  // Played to rest: red stays in the centre and counts, blue is out.
+  const rest = branchOutcome(snap, false);
+  const restRed = rest.stones[rest.stones.length - 1];
+  const restBlue = rest.stones[0];
+  assert.ok(dC(restRed) <= 30 && !restRed.dead,
+    `red settles at the centre (${dC(restRed).toFixed(1)}px)`);
+  assert.ok(restBlue.dead || dC(restBlue) > HOUSE.r12 + STONE_R,
+    'blue is knocked out of the house');
+  assert.equal(rest.end.team, 'red', 'red counts after the hit');
 });
 
 test('shot 04: full 8-end match played through, RED wins 6-5, counts klop', () => {
