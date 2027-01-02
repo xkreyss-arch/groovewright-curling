@@ -1,7 +1,7 @@
 // GROOVEWRIGHT HUD overlap test —
 // run: node --test game/src/hud-overlap.test.js
 //
-// Regression guard for the cover bug where the yellow groove
+// Regression guard for the cover bug where the groove
 // headline rendered behind the bottom bar. For each of the four dossier screenshots this
 // loads the real shot (?shot=cover|topdown|groove|delivery) in headless
 // Chromium at the screenshot size, reads the on-screen box of every
@@ -188,7 +188,7 @@ for (const shot of SHOTS) {
       if (shot === 'cover') {
         const tag = boxes.find((b) => b.id === 'hud-groove-tag');
         assert.ok(tag, 'cover: groove headline is visible');
-        assert.equal(tag.text, 'SWEEP A GOLD GROOVE.\nLATER STONES RIDE IT.',
+        assert.equal(tag.text, 'SWEEP A NEON GROOVE.\nLATER STONES RIDE IT.',
           'cover: headline is exactly two lines');
         // The headline is the biggest text in the frame and sits
         // above the bottom inventory strip.
@@ -202,13 +202,30 @@ for (const shot of SHOTS) {
           'cover: inventory strip spans the whole bottom');
       }
       if (shot === 'groove') {
-        // HIT AND STAY: exactly two labels, nothing else.
+        // HIT AND STAY: exactly two labels, plus the scoreboard
+        // top-left, minimap top-right and bottom inventory strip
+        // the other shots carry — five HUD boxes, no more.
         const notes = boxes.filter((b) => b.id.startsWith('hud-note-'));
         assert.equal(notes.length, 2, 'groove: exactly two labels');
         assert.deepEqual(notes.map((b) => b.text).sort(),
           ['KNOCKED OUT', 'OUR STONE HOLDS THE CENTER'],
           'groove: exact label texts');
-        assert.equal(boxes.length, 2, 'groove: no other HUD boxes');
+        assert.equal(boxes.length, 5, 'groove: labels + score/minimap/strip');
+        const score = boxes.find((b) => b.id === 'hud-score');
+        assert.ok(score && score.left < 40 && score.top < 40,
+          'groove: scoreboard top-left');
+        for (const word of ['EMBER', 'FJORD'])
+          assert.ok(score.text.includes(word), `groove: score has ${word}`);
+        const mm = boxes.find((b) => b.id === 'hud-minimap');
+        assert.ok(mm && mm.left > FRAME.width / 2 && mm.top < 40,
+          'groove: minimap top-right');
+        const strip = boxes.find((b) => b.id === 'hud-inventory');
+        assert.ok(strip && strip.left <= 1 && strip.right >= FRAME.width - 1 &&
+          strip.bottom >= FRAME.height - 1,
+          'groove: inventory strip spans the whole bottom');
+        for (const note of notes)
+          assert.ok(note.bottom <= strip.top,
+            'groove: labels sit above the inventory strip');
       }
       if (shot === 'cover') {
         // Final round density: minimap top-right, OPTIONS BEFORE THE THROW

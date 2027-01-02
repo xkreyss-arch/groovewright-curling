@@ -207,10 +207,10 @@ function drawShot3D(kind, snap, t) {
     sweeping: true,
     // Cover: one bold inventory strip across the bottom. The
     // other three shots keep the small inventory pill.
-    inventory: kind === 'cover'
+    inventory: kind === 'cover' || kind === 'groove'
       ? '24 PUZZLES \u00B7 3 CPU SKIPS \u00B7 3 MODES \u00B7 8 ENDS \u00B7 16 STONES'
       : INVENTORY,
-    inventoryStrip: kind === 'cover',
+    inventoryStrip: kind === 'cover' || kind === 'groove',
   };
   if (kind === 'cover' || kind === 'topdown') {
     // End 8, last stone, 5–5: the groove label is true in physics.js
@@ -263,7 +263,7 @@ function drawShot3D(kind, snap, t) {
       // above); the groove sentence lives on the cover only, so it
       // is never a smaller duplicate here.
       grooveTag: kind === 'cover'
-        ? 'SWEEP A GOLD GROOVE.\nLATER STONES RIDE IT.' : '',
+        ? 'SWEEP A NEON GROOVE.\nLATER STONES RIDE IT.' : '',
       grooveTagAt: tagAt,
       grooveTagLarge: kind === 'cover',
       // Cover headline: the biggest text in the frame, on the empty
@@ -292,7 +292,10 @@ function drawShot3D(kind, snap, t) {
     // (83px from the button, edge gap 51px, about one stone width),
     // one solid blue streak back to the impact point, the gold
     // groove leading into the red stone. Exactly two labels, both
-    // clear of the stones and the groove; no other HUD in this shot.
+    // clear of the stones and the groove, plus the same scoreboard
+    // (top-left), minimap (top-right) and inventory strip (bottom)
+    // the other shots carry — none of them covers a stone, the
+    // groove, a label or the button.
     const blue = snap.stones[0];
     s3.render({
       ...base,
@@ -304,8 +307,7 @@ function drawShot3D(kind, snap, t) {
       ghost: [],
       branches: null,
       plan: null,
-      minimap: false,
-      inventory: '',
+      minimap: true,
       impactBurst: snap.impact,
       tiltStruck: true,
       annotations: [
@@ -317,7 +319,7 @@ function drawShot3D(kind, snap, t) {
       banner: '',
       grooveTag: '',
       ghostTag: '',
-      phaseLabel: '',
+      phaseLabel: `END ${m.end} OF ${m.endsTotal} \u00B7 HIT AND STAY`,
       status: '',
       controls: null,
       hint: '',
@@ -332,7 +334,7 @@ function drawShot3D(kind, snap, t) {
     // the throw; the delivery stone sits where the live slide
     // animation puts it at k=0.84 (stone x = 128 + 210 * ease,
     // ease = 0.16 + 0.84 * ((0.84 - 0.48) / 0.52)^1.35 = 0.671,
-    // so x = 269), on the gold groove the earlier carves laid
+    // so x = 269), on the neon groove the earlier carves laid
     // down the sheet. Same deliver() pose a player sees in play.
     const mBefore = clone(m);
     mBefore.thrown.red -= 1; // the last stone, not yet released
@@ -518,7 +520,7 @@ function drawPuzzleSelect(t = 0) {
   const cards = PUZZLES.map((puzzle, i) => `
     <div class="puzzle-card${i === live.puzzleSel ? ' sel' : ''}" data-puzzle="${i}" role="button" tabindex="0">
       <b>${puzzle.id}. ${puzzle.name}</b>
-      <small>${puzzle.goal}</small>
+      <small${puzzle.kind === 'groove' ? ' class="groove-goal"' : ''}>${puzzle.goal}</small>
       ${live.solved.has(puzzle.id) ? '<span class="solved">SOLVED \u2713</span>' : ''}
     </div>`).join('');
   puzzlePanel.innerHTML = `
@@ -551,7 +553,7 @@ function drawMenu(t = 0) {
     </div>`).join('');
   menuPanel.innerHTML = `
     <h1>GROOVEWRIGHT <span>FINAL</span></h1>
-    <p class="tagline">Sweep to carve gold grooves that bend later stones
+    <p class="tagline">Sweep to carve <span class="groove-word">neon grooves</span> that bend later stones
       \u2014 yours included. 8 ends \u00B7 16 stones \u00B7 3 CPU skips
       \u00B7 3 modes \u00B7 24 puzzles.</p>
     <div class="row-label">MODE</div>
@@ -1049,7 +1051,7 @@ function drawLive(t) {
       : 'Release to throw!';
   } else if (live.phase === 'sliding' && live.hero && live.hero.team === 'red') {
     hint = live.carveArmed
-      ? 'Hold mouse / SPACE to sweep + carve the gold groove \u00B7 C disarms carve'
+      ? 'Hold mouse / SPACE to sweep + carve the neon groove \u00B7 C disarms carve'
       : 'Hold mouse / SPACE to sweep \u00B7 C arms carve';
   } else if (live.phase === 'cpuWait') {
     hint = `${live.state.m.skip.name} is in the hack\u2026`;

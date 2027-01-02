@@ -188,7 +188,7 @@ test('shot 02 price: own groove bends the draw wide, counts and charges klop', (
   // hammer red, blue throws first), hero frozen mid-slide at x>765.
   const throws = [
     ['blue', 988, 300, 56, 1, s => s.x > 560 && s.x < 920],   // carve blue groove
-    ['red', 988, 560, 54, 1, s => s.x > 340 && s.x < 760],    // carve gold diagonal
+    ['red', 988, 560, 54, 1, s => s.x > 340 && s.x < 760],    // carve neon diagonal
     ['blue', 950, 500, 70, -1, null],
     ['red', 950, 380, 58, 1, null],
     ['blue', 840, 270, 58, 1, null],
@@ -242,7 +242,7 @@ test('shot 02 price: own groove bends the draw wide, counts and charges klop', (
 
 test('shot 03 HIT AND STAY: red hits blue out and holds the centre', () => {
   // Exact ?shot=groove state (sim.js grooveShot): FJORD blue on the
-  // button, EMBER carves the gold groove through, FJORD guard hogged,
+  // button, EMBER carves the neon groove through, FJORD guard hogged,
   // EMBER red hits blue and stays, frozen 18 ticks after impact.
   const snap = grooveShot();
   const hero = snap.hero;

@@ -1,4 +1,4 @@
-# Groovewright Curling: Sweep to Carve Gold Grooves That Bend Later Stones · 8 Ends · 16 Stones · 3 CPU Skips · 3 Modes · 24 Puzzles
+# Groovewright Curling: Sweep to Carve Neon Grooves That Bend Later Stones · 8 Ends · 16 Stones · 3 CPU Skips · 3 Modes · 24 Puzzles
 
 [![make.fun bounty](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/c/best-curling-game-20261228-2125)
 [![rank](https://make.fun/badge/best-curling-game-20261228-2125/xkreyss-arch/groovewright-curling/rank.svg)](https://make.fun/c/best-curling-game-20261228-2125)
@@ -13,7 +13,7 @@ stone to a house result view; V gives top-down. Large clickable
 buttons call the shot (draw/guard/takeout, power slider, curl
 left/right, THROW, hold-to-SWEEP, camera, quality, menu, restart),
 mode/CPU-skip/puzzle cards are clickable, and the keyboard still
-works. Bright ice, the carved gold groove bending across
+works. Bright ice, the carved neon groove bending across
 the sheet into the house, two skinned 3D sweepers working the moving
 stone between them, the skip pointing and shouting from behind the
 house, opponents watching from the boards, one scoreboard, and two
@@ -28,8 +28,9 @@ end-score outcome of each branch instead. 8 ends, 8 stones per team per end
 
 The twist, and its price: sweeping does more than keep a stone's speed.
 While you sweep ahead of your sliding stone, the brush **carves a glowing
-groove** into the ice along its path — gold for red, ice-blue for the
-CPU, so both teams' grooves are readable on the same sheet. Every later stone that
+groove** into the ice along its path — bright neon violet for your
+team, deeper violet for the CPU, so both teams' grooves are readable
+on the same sheet. Every later stone that
 crosses that groove is steered along it — **your own stones included**,
 so a groove cut for your hammer stone can also bend it into trouble.
 Carving is rationed to **3 charges per team per end** (shown in the
@@ -114,7 +115,7 @@ Screenshot states (`?shot=cover|topdown|groove|end|menu`) come from one
 recorded match simulated through the real physics (`game/src/sim.js`),
 plus shot 03: a FJORD draw bent off its intended line by EMBER's groove:
 a tight score into end 8, blue lying shot, and the last red stone frozen
-on its gold groove. The cover's decision panel prices both choices —
+on its neon groove. The cover's decision panel prices both choices —
 sweep it home or leave it — by simulating each branch to rest, so the
 printed consequences are computed from the state, never typed in. Every
 HUD number is read from that same match state. The arena is a bright broadcast final: full varied crowd, boards and

@@ -38,7 +38,7 @@ function grooveArc(side) {
 // 8 takeouts: blue lies shot, knock it out and stay counting.
 // 8 draws: blue lies shot behind a guard, draw closer than blue.
 // 8 groove rides: a centre guard walls the button, but a carved
-// gold groove bends around it — ride the groove home.
+// neon groove bends around it — ride the groove home.
 const TAKEOUTS = [
   [988, 418, null], [962, 392, [1040, 470]], [1014, 444, [930, 500]],
   [970, 452, null], [1006, 386, [920, 340]], [988, 368, [1060, 430]],
@@ -95,7 +95,7 @@ export const PUZZLES = [
   })),
   ...GROOVES.map((side, i) => ({
     id: i + 17, kind: 'groove', name: `GROOVE RIDE ${i + 1}`,
-    goal: 'Ride the gold groove around the guard and count',
+    goal: 'Ride the neon groove around the guard and count',
     stones: [S('blue', HOUSE.x + (i % 3 - 1) * 26, HOUSE.y - side * 34),
              S('blue', 846, HOUSE.y)],
     grooves: grooveArc(side), solution: SOLUTIONS[i + 17],

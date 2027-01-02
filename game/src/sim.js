@@ -191,14 +191,14 @@ export function ghostOf(state, call) {
   return trail;
 }
 
-// Shot 03 HIT AND STAY: EMBER's red stone rides the gold groove,
+// Shot 03 HIT AND STAY: EMBER's red stone rides the neon groove,
 // hits FJORD's blue stone on the button, stays in the centre, and
 // the blue stone is knocked out of the house. A real simulated
 // sequence in one end (blue throws first, hammer red), found by
 // searching throw parameters through this same physics:
 //   1. FJORD draws to the button (aim 1015,418, spin 0, swept):
 //      rests at (1013,403), 29px from the button centre, covering it.
-//   2. EMBER carves the gold groove through the house (aim
+//   2. EMBER carves the neon groove through the house (aim
 //      1240,500, spin -1, swept, carve): the stone runs out the
 //      back and is removed, the groove bed leads into the centre.
 //   3. FJORD's guard is hogged short and removed.
@@ -283,7 +283,7 @@ export function teamCall(state, team, rng, plan = {}) {
     };
   }
   if (thrown <= 1 && rng() < 0.55) {
-    // A guard out front, swept so it carves the gold road in.
+    // A guard out front, swept so it carves the neon road in.
     const gx = HOUSE.x - HOUSE.r12 - 92 + wob();
     const gy = HOUSE.y + (rng() < 0.5 ? -64 : 64) + wob();
     return {
@@ -323,7 +323,7 @@ export function blueCall(state, rng) {
 //
 // Plays a whole match and keeps the four screenshot moments:
 //   price    end 5 — a red stone bent wide by red's own groove
-//   cover    end 8 — the last stone, frozen on the gold groove, with
+//   cover    end 8 — the last stone, frozen on the neon groove, with
 //            both decision branches already simulated
 //   end      after the sweep branch is played out: the final score
 // Returns null when this seed does not produce the cover's stakes
@@ -349,7 +349,7 @@ export function playMatch(seed, plan = {}) {
       let call = teamCall(state, team, rng, plan);
 
       // End 8 is played to a plan both skips would recognise: red lays
-      // the gold road early, then peels blue stones out of the lane so
+      // the neon road early, then peels blue stones out of the lane so
       // the hammer stone has a road home.
       if (endNo === 8 && team === 'red' && !isLastStone) {
         const laneBlue = state.stones.filter((st) => st.team === 'blue' && !st.dead
@@ -414,7 +414,7 @@ export function playMatch(seed, plan = {}) {
       }
 
       // End 8, last stone of the match: red, hammer in hand, riding
-      // the gold groove carved earlier this end. Freeze it on the
+      // the neon groove carved earlier this end. Freeze it on the
       // groove in front of the house — the decision moment.
       if (endNo === 8 && isLastStone && team === 'red') {
         const target = shotStone(state.stones);

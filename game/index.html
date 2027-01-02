@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Groovewright Curling: Sweep to Carve Gold Grooves That Bend Later Stones · 8 Ends · 16 Stones · 3 CPU Skips · 3 Modes · 24 Puzzles</title>
+<title>Groovewright Curling: Sweep to Carve Neon Grooves That Bend Later Stones · 8 Ends · 16 Stones · 3 CPU Skips · 3 Modes · 24 Puzzles</title>
 <style>
   html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #c9d9e8;
     font-family: "Helvetica Neue", Arial, sans-serif; }
@@ -22,6 +22,10 @@
   .panel h1 { margin: 0; font-size: 44px; font-weight: 900; letter-spacing: .06em; }
   .panel h1 span { color: #ffd34d; }
   .panel .tagline { margin: 6px 0 18px; font-size: 16px; font-weight: 700; color: #dbe7f4; }
+  /* Text that names the groove is violet (light enough on navy);
+     all other small text stays gold/ice as before. */
+  .groove-word, .puzzle-card small.groove-goal { color: #C77DFF; }
+  #hud-hint.groove-hint { color: #E3B8FF; }
   .panel .row-label { font-size: 11px; font-weight: 900; letter-spacing: .16em;
     color: #8fa9c4; margin: 14px 0 7px; }
   .cards { display: flex; gap: 10px; }
@@ -91,9 +95,9 @@
      of the blue stones in and below the house. */
   body.shot[data-shot="topdown"] #hud-inventory { right: auto; left: 18px;
     bottom: 18px; font-size: 12px; padding: 6px 10px; }
-  /* Groove/end inventory: smaller, top-right on wall/empty ice —
-     the bottom-right foreground stones stay uncovered. */
-  body.shot[data-shot="groove"] #hud-inventory,
+  /* Delivery/end inventory: smaller, top-right on wall/empty ice —
+     the bottom-right foreground stones stay uncovered. Shot 03
+     carries the full bottom inventory strip like the cover. */
   body.shot[data-shot="delivery"] #hud-inventory,
   body.shot[data-shot="end"] #hud-inventory { top: 16px; bottom: auto;
     right: 18px; font-size: 12px; padding: 6px 10px; }
@@ -122,7 +126,7 @@
   .hud-tag { transform: translate(-50%, -50%); padding: 5px 11px; border-radius: 7px;
     font-size: 13.5px; font-weight: 900; letter-spacing: .05em; white-space: nowrap;
     box-shadow: 0 4px 14px rgba(10,28,52,.35); }
-  #hud-groove-tag { background: #ffd34d; color: #3a2400; border: 2px solid #fff; }
+  #hud-groove-tag { background: #9B1DFF; color: #fff; border: 2px solid #fff; }
   /* Cover only: the groove label sits beside the groove, large
      enough to read at 768x432 (19px here = 11.4px there), two
      lines so it fits the empty ice without covering a stone,
@@ -147,11 +151,12 @@
     padding: 12px 10px; border-radius: 0; text-align: center;
     background: rgba(10, 28, 52, 0.96); border-top: 3px solid #e8a812;
     font-size: 20px; letter-spacing: .12em; }
-  /* Signature style: the gold groove, carved into every HUD frame.
-     A gold border with a bright inner line, like the channel cut
-     in the ice — on scoreboard, decision panels, banners, tags,
-     notes, inventory and the control bar, in all four shots and
-     in live play. Subtle: two pixels, no extra clutter. */
+  /* Signature style: a gold border with a bright inner line on
+     scoreboard, decision panels, banners, tags, notes, inventory
+     and the control bar, in all four shots and in live play.
+     Subtle: two pixels, no extra clutter. Only the groove itself,
+     its headline box, the minimap groove and groove-naming text
+     go neon violet; every other HUD border/small text stays gold. */
   #hud-score, .dec, #hud-banner, #hud-shout, #hud-ghost-tag,
   .hud-note, #hud-inventory, #hud-controls {
     border: 2px solid #e8a812;
@@ -160,9 +165,9 @@
   #hud-score { border-left: 5px solid #e8a812; }
   #hud-inventory.inventory-strip { border-left: none; border-right: none;
     border-bottom: none; border-top: 3px solid #e8a812; }
-  #hud-groove-tag { border: 3px solid #b97e06;
-    box-shadow: inset 0 0 0 2px rgba(255, 248, 220, 0.75),
-      inset 0 -6px 0 rgba(185, 126, 6, 0.35),
+  #hud-groove-tag { border: 3px solid #4B0A80;
+    box-shadow: inset 0 0 0 2px rgba(240, 220, 255, 0.75),
+      inset 0 -6px 0 rgba(75, 10, 128, 0.45),
       0 6px 24px rgba(10, 28, 52, 0.35); }
   /* Bottom control bar: real shot state, broadcast lower-third. */
   #hud-controls { left: 56%; bottom: 12px; transform: translateX(-50%);
@@ -319,14 +324,12 @@
   #hud-minimap canvas { display: block; width: 194px; height: 91px;
     border-radius: 5px; }
   body.shot[data-shot="cover"] #hud-minimap { right: 18px; top: 14px; }
-  body.shot[data-shot="groove"] #hud-minimap { right: 18px; top: 56px; }
+  body.shot[data-shot="groove"] #hud-minimap { right: 18px; top: 14px; }
   /* Bend readout below the headline label, clear of stones/paths. */
   body.shot[data-shot="groove"] #hud-readout { bottom: 96px; }
-  /* Shot 03 HIT AND STAY carries exactly two labels; the scoreboard,
-     inventory and minimap stay out of this frame entirely. */
-  body.shot[data-shot="groove"] #hud-score,
-  body.shot[data-shot="groove"] #hud-inventory,
-  body.shot[data-shot="groove"] #hud-minimap { display: none !important; }
+  /* Shot 03 HIT AND STAY: two labels plus scoreboard top-left,
+     minimap top-right and the bottom inventory strip, all clear
+     of the stones, groove, labels and button. */
   body.shot[data-shot="groove"] .hud-note { font-size: 21px;
     padding: 9px 16px; border-radius: 10px; }
   body.shot #hud-decision.plan-panel { left: auto; right: 18px; bottom: 132px;
