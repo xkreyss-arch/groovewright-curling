@@ -76,9 +76,14 @@ for the real result; a failed shot shows the path taken, the target,
 one plain computed reason (too heavy, too light, wrong curl, missed
 the stone) and a large RETRY button. Sound — ice slide, sweeping,
 stone collisions, crowd — is generated in code with Web Audio, no
-audio files, with a SOUND ON/OFF mute button. Click the shot,
-power and curl buttons, then THROW — or aim with the mouse, hold
-mouse/SPACE to charge power, release to throw. While your stone
+audio files, with a SOUND ON/OFF mute button. Every call starts with
+its target locked (steady gold ring, white centre dot): travelling
+to the THROW button never drags the aim. Click the ice to re-open
+aiming — the aim then follows the pointer only over the game canvas
+— and click the ice again to lock the new target. Set shot, power
+and curl with the buttons, then THROW (or hold SPACE to charge
+power, release to throw). Carve charges left for both teams stay
+visible, compact, in the live scoreboard. While your stone
 slides, hold the SWEEP button (or mouse/SPACE) to sweep and carve.
 `A`/`D` sets the handle turn, `V` camera, `F` FPS counter, `G`
 quality, `M` menu, `R` restart. Stones stopping short of the hog line

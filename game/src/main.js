@@ -250,6 +250,7 @@ const live = {
   state: null,
   phase: 'aim', // aim | charging | sliding | cpuWait | endBreak | matchEnd
   aim: { x: HOUSE.x, y: HOUSE.y },
+  aimLocked: true, // default call starts locked; click ice to move it
   power: 62,
   powerDir: 1,
   spin: 1,
@@ -340,6 +341,7 @@ function startPuzzle(index) {
   live.power = sol.power;
   live.spin = sol.spin;
   live.aim = { x: sol.tx, y: sol.ty };
+  live.aimLocked = true; // puzzle default never depends on the cursor
   live.carveArmed = true;
   live.sweepHold = false;
   aimDelivery('red');
@@ -465,6 +467,7 @@ function defaultShotForTurn() {
     live.spin = 1;
     live.aim = { x: HOUSE.x, y: HOUSE.y };
   }
+  live.aimLocked = true; // turn default starts locked on its call
   live.carveArmed = true;
   live.sweepHold = false;
   live.aimTrailKey = '';
@@ -853,10 +856,14 @@ function drawLive(t) {
       const pct = Math.round(live.power);
       const label = `POWER ${pct}% · ${live.shotKind.toUpperCase()}` +
         ` · ${live.spin > 0 ? 'CURL ▶' : live.spin < 0 ? '◀ CURL' : 'STRAIGHT'}`;
-      if (pm.dataset.label !== label) {
-        pm.dataset.label = label;
+      const lockLabel = live.aimLocked
+        ? '\u25CE TARGET LOCKED \u2014 click ice to move it'
+        : '\u25CB AIMING \u2014 click ice to lock target';
+      if (pm.dataset.label !== label + lockLabel) {
+        pm.dataset.label = label + lockLabel;
         pm.innerHTML = `<div class="pm-label">${label}</div>` +
-          `<div class="pm-bar"><i style="width:${pct}%"></i></div>`;
+          `<div class="pm-bar"><i style="width:${pct}%"></i></div>` +
+          `<div class="pm-lock${live.aimLocked ? ' locked' : ''}">${lockLabel}</div>`;
       }
     }
   }
@@ -875,10 +882,14 @@ function drawLive(t) {
   const scene = liveScene(t);
   let hint = 'V \u2014 camera: 3D / from above \u00B7 F fps';
   if (live.puzzle && live.phase === 'aim') {
-    hint = `${live.puzzle.name}: ${live.puzzle.goal} \u00B7 aim, hold to charge`;
+    hint = `${live.puzzle.name}: ${live.puzzle.goal} \u00B7 ` +
+      (live.aimLocked ? 'target locked, THROW to deliver'
+        : 'click ice to lock target');
   } else if (live.phase === 'aim' || live.phase === 'charging') {
     hint = live.phase === 'aim'
-      ? 'Aim with the mouse \u00B7 A/D handle \u00B7 hold to charge weight \u00B7 V camera'
+      ? (live.aimLocked
+        ? 'Target locked \u00B7 click ice to re-aim \u00B7 THROW to deliver'
+        : 'Aim on the ice \u00B7 click to lock target \u00B7 A/D handle')
       : 'Release to throw!';
   } else if (live.phase === 'sliding' && live.hero && live.hero.team === 'red') {
     hint = live.carveArmed
@@ -908,6 +919,7 @@ function drawLive(t) {
     aim: (live.phase === 'aim' || live.phase === 'charging')
       ? live.aim
       : live.feedback ? live.feedback.target : null,
+    aimLocked: live.aimLocked || !!live.feedback,
     reaction: live.reaction,
     feedback: live.feedback,
     powerMeter: (live.phase === 'aim' || live.phase === 'charging')
@@ -961,6 +973,7 @@ function applyShotPreset(kind) {
     live.aim = blues.length
       ? { x: blues[0].x, y: blues[0].y } : { x: HOUSE.x, y: HOUSE.y };
   } else live.aim = { x: HOUSE.x, y: HOUSE.y };
+  live.aimLocked = true; // a shot preset is a locked call
   syncButtons();
 }
 function canThrow() {
@@ -972,7 +985,7 @@ function throwNow() {
 }
 let buttonsKey = '';
 function syncButtons() {
-  const key = [live.screen, live.phase, live.shotKind,
+  const key = [live.screen, live.phase, live.shotKind, live.aimLocked,
     Math.round(live.power), live.spin, live.quality, live.view,
     live.sweepHold, soundMuted(), live.feedback?.reason].join('|');
   if (key === buttonsKey) return;
@@ -988,6 +1001,9 @@ function syncButtons() {
   $('btn-curl-left').classList.toggle('sel', live.spin < 0);
   $('btn-curl-right').classList.toggle('sel', live.spin > 0);
   $('btn-throw').disabled = !canThrow();
+  $('btn-throw').innerHTML = live.aimLocked
+    ? 'THROW<small>target locked</small>'
+    : 'THROW<small>deliver the stone</small>';
   $('btn-sweep').classList.toggle('held', live.sweepHold);
   $('btn-camera').textContent = live.view === 'top' ? '3D VIEW' : 'TOP VIEW';
   $('btn-quality').textContent = live.quality.toUpperCase();
@@ -1086,18 +1102,25 @@ function toggleView() {
   live.view = live.view === '3d' ? 'top' : '3d';
 }
 
-wrap.addEventListener('mousemove', (ev) => {
+// Pointer -> aim point on the ice, raycast through the live 3D
+// camera so the aim ring tracks the cursor; the sheet mapping is
+// only a pre-render fallback.
+function aimFromPointer(ev) {
+  const hit = scene3d?.screenToWorld(ev.clientX, ev.clientY);
+  if (hit) return { x: clamp(hit.x, 220, 1220), y: clamp(hit.y, 170, 670) };
+  const p = canvasPos(ev);
+  return screenToWorld(p.x, p.y);
+}
+
+// Aim follows the pointer ONLY over the game canvas (#gl) and only
+// while unlocked. The button bar, panels and HUD are outside #gl,
+// so moving to THROW can never drag the aim with it.
+glBox.addEventListener('mousemove', (ev) => {
   const p = canvasPos(ev);
   live.mouse.x = p.x;
   live.mouse.y = p.y;
-  if (live.screen === 'play' && live.phase === 'aim') {
-    // Raycast through the live 3D camera so the aim ring tracks the
-    // cursor on the ice; the sheet mapping is only a pre-render
-    // fallback.
-    const hit = scene3d?.screenToWorld(ev.clientX, ev.clientY);
-    live.aim = hit
-      ? { x: clamp(hit.x, 220, 1220), y: clamp(hit.y, 170, 670) }
-      : screenToWorld(p.x, p.y);
+  if (live.screen === 'play' && live.phase === 'aim' && !live.aimLocked) {
+    live.aim = aimFromPointer(ev);
   }
 });
 
@@ -1117,10 +1140,16 @@ wrap.addEventListener('mousedown', (ev) => {
     return;
   }
   if (live.screen === 'menu') return; // cards + START button are clickable
-  if (live.phase === 'aim' && thrower() === 'red') {
-    live.phase = 'charging';
-    live.power = 30;
-    live.powerDir = 1;
+  if (live.phase === 'aim' && thrower() === 'red' &&
+      glBox.contains(ev.target)) {
+    // Click the ice to lock the target where it sits; click again
+    // to re-open aiming at that spot. A click never throws: THROW
+    // (or holding SPACE) delivers, so the mouse alone can set the
+    // aim, lock it, travel to THROW and deliver the same shot.
+    live.aim = aimFromPointer(ev);
+    live.aimLocked = !live.aimLocked;
+    live.mouse.down = false;
+    syncButtons();
   }
 });
 
@@ -1198,6 +1227,11 @@ window.__grooveState = () => ({
   phase: live.phase, screen: live.screen,
   feedback: live.feedback, trail: live.trail,
   power: live.power, shotKind: live.shotKind, spin: live.spin,
+  aim: { ...live.aim }, aimLocked: live.aimLocked,
+  puzzle: live.puzzle ? live.puzzle.id : null,
+  solved: [...live.solved],
+  charges: live.state ? { ...live.state.m.charges } : null,
+  banner: live.banner ? live.banner.title : null,
 });
 const params = new URLSearchParams(location.search);
 const shot = params.get('shot');

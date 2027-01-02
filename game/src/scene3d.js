@@ -625,6 +625,11 @@ export function createScene3D(container, hud) {
     new THREE.MeshBasicMaterial({ color: 0xd92b2b, transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
   aimRing.rotation.x = -Math.PI / 2; aimRing.position.y = 0.02; aimRing.visible = false;
   scene.add(aimRing);
+  const aimLockDot = new THREE.Mesh(new THREE.RingGeometry(0.10, 0.19, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, side: THREE.DoubleSide }));
+  aimLockDot.rotation.x = -Math.PI / 2; aimLockDot.position.y = 0.025;
+  aimLockDot.visible = false;
+  scene.add(aimLockDot);
   let grooveGroup = null;
   let grooveKey = '';
   let trailGroup = null;
@@ -890,9 +895,19 @@ export function createScene3D(container, hud) {
       const v = toWorld(state.aim.x, state.aim.y);
       aimRing.position.set(v.x, 0.02, v.z);
       aimRing.visible = true;
-      const pulse = 1 + Math.sin(t * 6) * 0.12;
-      aimRing.scale.setScalar(pulse);
-    } else aimRing.visible = false;
+      if (state.aimLocked) {
+        // Locked target: steady gold ring + white centre dot, so a
+        // locked call reads at a glance and never pulses away.
+        aimRing.material.color.setHex(0xffd34d);
+        aimRing.scale.setScalar(1.18);
+        aimLockDot.position.set(v.x, 0.025, v.z);
+        aimLockDot.visible = true;
+      } else {
+        aimRing.material.color.setHex(0xd92b2b);
+        aimRing.scale.setScalar(1 + Math.sin(t * 6) * 0.12);
+        aimLockDot.visible = false;
+      }
+    } else { aimRing.visible = false; aimLockDot.visible = false; }
     rebuildGrooves(grooves || [], heroTeam);
     rebuildTrail(state.trail, !!state.feedback);
     rebuildPredicted(state.predicted, !!state.aim);
