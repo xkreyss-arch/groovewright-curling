@@ -68,6 +68,34 @@ test('celebration: both hands grip the hoisted broom', () => {
   }
 });
 
+test('delivery: left hand on shaft, pad on ice, right hand on handle', () => {
+  // One-hand broom: the pad rests on the ice beside the stone and
+  // the shaft runs through the left glove only — the right glove
+  // wraps the stone handle and must stay clear of the shaft.
+  for (const k of [0, 0.5, 0.84]) {
+    const p = buildSweeper('red');
+    const broom = buildBroom('red');
+    p.mesh.position.set(0, 0, -9.24);
+    p.deliver(k, broom);
+    const r = measureGrip(p, broom);
+    rows.push(
+      `deliver k=${k}: left ${(r.leftDist * 100).toFixed(2)}cm `
+      + `right-to-shaft ${(r.rightDist * 100).toFixed(1)}cm padY ${r.padY.toFixed(3)}m`);
+    assert.ok(r.leftDist < 0.03,
+      `deliver k=${k}: left hand ${(r.leftDist * 100).toFixed(2)}cm from shaft`);
+    assert.ok(Math.abs(r.padY - 0.045) < 0.025,
+      `deliver k=${k}: pad end ${r.padY.toFixed(3)}m, brush head on the ice`);
+    assert.ok(r.rightDist > 0.10,
+      `deliver k=${k}: stone hand clear of shaft (${(r.rightDist * 100).toFixed(1)}cm)`);
+    // Right glove centre on the handle bar (player-local metres:
+    // stone centre z=0.58 ahead of the mesh origin, bar at y=0.41).
+    const hand = p.mesh.worldToLocal(p.gripPoint('R'));
+    const handleDist = Math.hypot(hand.x + 0.03, hand.y - 0.41, hand.z - 0.58);
+    assert.ok(handleDist < 0.04,
+      `deliver k=${k}: right hand ${(handleDist * 100).toFixed(2)}cm from handle`);
+  }
+});
+
 test('report', () => {
   console.log(rows.join('\n'));
 });

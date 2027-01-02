@@ -3,7 +3,7 @@
 //
 // Regression guard for the cover bug where the yellow groove
 // headline rendered behind the bottom bar. For each of the four dossier screenshots this
-// loads the real shot (?shot=cover|topdown|groove|end) in headless
+// loads the real shot (?shot=cover|topdown|groove|delivery) in headless
 // Chromium at the screenshot size, reads the on-screen box of every
 // visible HUD element through the ?hudrects=1 hook in main.js, and
 // proves no label or HUD box overlaps another, no HUD box overlaps
@@ -26,7 +26,7 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const gameDir = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SHOTS = ['cover', 'topdown', 'groove', 'end'];
+const SHOTS = ['cover', 'topdown', 'groove', 'delivery'];
 const FRAME = { width: 1280, height: 720 };
 
 function findChrome() {
@@ -157,7 +157,10 @@ for (const shot of SHOTS) {
         await hudBoxes(chrome, server.address().port, shot);
       assert.equal(innerWidth, FRAME.width, `${shot}: viewport width`);
       assert.equal(innerHeight, FRAME.height, `${shot}: viewport height`);
-      assert.ok(boxes.length >= 3, `${shot}: expected HUD boxes, got ${boxes.length}`);
+      // Delivery carries exactly two compact HUD boxes (score/end/
+      // hammer + inventory); the other shots carry three or more.
+      assert.ok(boxes.length >= (shot === 'delivery' ? 2 : 3),
+        `${shot}: expected HUD boxes, got ${boxes.length}`);
       for (const b of boxes) {
         assert.ok(b.left >= -0.5 && b.top >= -0.5 &&
           b.right <= FRAME.width + 0.5 && b.bottom <= FRAME.height + 0.5,
@@ -169,7 +172,10 @@ for (const shot of SHOTS) {
       // No HUD box covers a stone or a player in any shot. The
       // entity boxes come from the renderer (scene3d screenBoxes):
       // every visible stone and player body in the real state.
-      assert.ok(Array.isArray(entities) && entities.length >= 3,
+      // Delivery: exactly the thrower and his stone are in front of
+      // the low front camera; everyone else is behind it.
+      assert.ok(Array.isArray(entities) &&
+        entities.length >= (shot === 'delivery' ? 2 : 3),
         `${shot}: expected stone/player boxes, got ${entities?.length}`);
       assert.ok(entities.some((e) => e.kind === 'stone'),
         `${shot}: stone boxes present`);
@@ -229,6 +235,20 @@ for (const shot of SHOTS) {
           'cover: compact bar above inventory strip');
         for (const word of ['SHOT', 'POWER', 'CURL', 'STONES LEFT'])
           assert.ok(bar.text.includes(word), `cover: bar has ${word}`);
+      }
+      if (shot === 'delivery') {
+        // Compact score/end/hammer only, clear of face and stone
+        // (the entity overlap check above proves the clearance).
+        const score = boxes.find((b) => b.id === 'hud-score');
+        assert.ok(score, 'delivery: scoreboard present');
+        for (const word of ['END 8 OF 8', 'HAMMER', 'EMBER', 'FJORD'])
+          assert.ok(score.text.includes(word), `delivery: score has ${word}`);
+        assert.ok(boxes.find((b) => b.id === 'hud-inventory'),
+          'delivery: inventory pill present');
+        assert.ok(entities.some((e) => e.id === 'delivery-stone-red'),
+          'delivery: delivery stone box present');
+        assert.ok(entities.some((e) => e.id === 'red-thrower'),
+          'delivery: thrower box present');
       }
       if (shot === 'topdown') {
         // Exactly four labels, and no smaller duplicate of the

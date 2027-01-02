@@ -482,7 +482,14 @@ export function buildSweeper(team = 'red', variant = 0) {
   // Expressions from the moment, set per role by the scene:
   // strain (sweeping), shout (skip), laugh (winners), down (losers).
   function setExpression(kind) {
-    if (kind === 'strain') {
+    if (kind === 'focus') {
+      // Delivery concentration: brows lowered toward the target,
+      // mouth small and set — focused, not shouting or grinning.
+      mouth.scale.set(0.95, 0.42, 0.5); mouth.position.y = -0.060;
+      teeth.visible = false;
+      brows[0].rotation.z = 0.24; brows[1].rotation.z = -0.24;
+      brows[0].position.y = 0.052; brows[1].position.y = 0.052;
+    } else if (kind === 'strain') {
       mouth.scale.set(1.22, 0.52, 0.5); mouth.position.y = -0.058;
       teeth.visible = true; teeth.scale.set(1.05, 1.0, 1); teeth.position.y = -0.056;
       brows[0].rotation.z = 0.42; brows[1].rotation.z = -0.42;
@@ -603,7 +610,7 @@ export function buildSweeper(team = 'red', variant = 0) {
   // Solve shoulder+elbow so the glove centre lands on gripLocal.
   // Iterates: solve, measure the glove error, shift the wrist target
   // by it and solve again, until the glove sits on the grip point.
-  function solveArm(side, gripLocal) {
+  function solveArm(side, gripLocal, poleOverride = null) {
     const gripWorld = mesh.localToWorld(new THREE.Vector3(...gripLocal));
     const correction = new THREE.Vector3();
     for (let iter = 0; iter < 3; iter++) {
@@ -622,7 +629,9 @@ export function buildSweeper(team = 'red', variant = 0) {
       const axis = toTarget.clone().normalize();
       const clamped = shoulder.clone().addScaledVector(axis, dist);
       // Elbow pole: out to the side, back and down — never through ribs.
-      const poleLocal = new THREE.Vector3(side === 'L' ? -0.7 : 0.7, -0.25, -0.55)
+      const poleLocal = (poleOverride
+        ? new THREE.Vector3(...poleOverride)
+        : new THREE.Vector3(side === 'L' ? -0.7 : 0.7, -0.25, -0.55))
         .add(new THREE.Vector3(...JOINTS[`shoulder${side}`]));
       const pole = mesh.localToWorld(poleLocal);
       const poleVec = pole.sub(shoulder);
@@ -658,6 +667,17 @@ export function buildSweeper(team = 'red', variant = 0) {
     const axis = otherGrip.clone().sub(padGrip).normalize();
     const shaftLen = broom.userData.shaftLen;
     const padEnd = padGrip.clone().addScaledVector(axis, -spec.fPad * shaftLen);
+    return fitBroomAxis(broom, padEnd, axis, padUpLocal, grips);
+  }
+
+  // Fit the broom onto a pad point and shaft axis (world space).
+  // Two-hand poses derive both from the gloves above; the delivery
+  // derives them from the one broom hand and the pad resting on
+  // the ice, so the shaft never crosses the stone hand.
+  function fitBroomAxis(broom, padEnd, axis, padUpLocal = [0, 1, 0], grips = null) {
+    if (broom.parent !== bones.wristR) bones.wristR.add(broom);
+    mesh.updateMatrixWorld(true);
+    const shaftLen = broom.userData.shaftLen;
     const topEnd = padEnd.clone().addScaledVector(axis, shaftLen);
     // Orthonormal frames: local shaft frame vs wanted world frame.
     const aL = broom.userData.shaftA, bL = broom.userData.shaftB;
@@ -805,40 +825,64 @@ export function buildSweeper(team = 'red', variant = 0) {
     }
   }
 
-  // Delivery: crouch in the hack, push off, slide low with the stone
-  // (right glove on the handle, left glove on the broom for balance),
-  // release and rise. k: 0 crouch -> 0.25 push -> 0.85 release -> 1 up.
-  // Same skinned mesh and grip IK as sweeping, so the glove cannot
-  // detach from the stone handle or the broom shaft.
+  // Delivery: crouch in the hack, push off, slide in a deep lunge
+  // with the stone (right glove on the handle, left glove on the
+  // broom whose pad rests on the ice beside the stone), release
+  // and rise. k: 0 crouch -> 0.45 full slide -> 0.85 release -> 1 up.
+  // The slide is the real curling delivery: hips dropped low, front
+  // knee bent under the chest with the slider foot flat ahead, back
+  // leg stretched straight behind with the toe trailing, torso low
+  // and pitched over the stone, head up with eyes down the sheet.
+  // Same skinned mesh and grip IK as sweeping, so neither glove can
+  // detach from the handle or the shaft, and the pad stays planted.
   function deliver(k, broom = null) {
     const clamp01 = (v) => Math.max(0, Math.min(1, v));
     const seg = (a, b) => { const u = clamp01((k - a) / (b - a)); return u * u * (3 - 2 * u); };
     const push = seg(0.18, 0.45);          // crouch -> slide
     const rise = seg(0.85, 1);             // release -> stand
-    const hipsY = 0.60 - 0.14 * push + 0.52 * rise;
-    bones.hips.position.set(0, hipsY, -0.14 + 0.06 * push);
-    bones.hips.rotation.set(0.10 * push - 0.06 * rise, 0, 0);
-    bones.spine.rotation.set(-0.06 - 0.10 * push - 0.30 * rise, 0, 0);
-    bones.chest.rotation.set(-0.04 - 0.08 * push - 0.24 * rise, 0.06, 0);
-    bones.neck.rotation.set(0.10 - 0.22 * rise, 0, 0);
-    bones.head.rotation.set(0.16 - 0.20 * rise, -0.10, 0); // eyes down the sheet
-    // Front (left) leg: foot in the hack, then extended low ahead.
-    bones.thighL.rotation.set(0.55 + 0.75 * push - 0.85 * rise, 0, 0.04);
-    bones.shinL.rotation.set(-0.85 + 0.62 * push + 0.05 * rise, 0, -0.02);
-    bones.footL.rotation.set(-0.25 + 0.35 * push - 0.20 * rise, 0, 0);
-    // Back (right) leg: drives off the hack, trails straight behind.
-    bones.thighR.rotation.set(-0.25 - 0.55 * push + 0.45 * rise, 0, -0.04);
-    bones.shinR.rotation.set(0.55 - 0.45 * push - 0.05 * rise, 0, 0.02);
-    bones.footR.rotation.set(0.35 - 0.20 * push - 0.25 * rise, 0, 0);
-    // Right glove on the stone handle until release, then lifts away.
-    const handY = 0.37 + 0.45 * rise;
-    const handZ = 0.58 - 0.18 * rise;
-    const spec = {
-      L: [-0.34, 0.58 - 0.10 * push + 0.30 * rise, 0.30],
-      R: [0.02, handY, handZ],
-      padGrip: 'L', fPad: 0.78,
-    };
-    gripBoth(spec, broom);
+    const hipsY = 0.58 - 0.18 * push + 0.56 * rise;
+    bones.hips.position.set(0, hipsY, -0.16 + 0.04 * push);
+    bones.hips.rotation.set(0.16 * push - 0.10 * rise, 0, 0.03 * push);
+    // Torso stays low and pitched forward through the slide (the
+    // bind stance is already bent over the broom; straightening it
+    // here read as an upright doll), then unfolds on the rise.
+    bones.spine.rotation.set(0.02 + 0.14 * push - 0.42 * rise, 0, 0);
+    bones.chest.rotation.set(0.00 + 0.10 * push - 0.36 * rise, 0.04 * push, 0);
+    // Head up against the pitched torso: eyes and mouth face down
+    // the sheet toward the house, never bowed at the stone.
+    bones.neck.rotation.set(-0.14 - 0.18 * push + 0.12 * rise, 0, 0);
+    bones.head.rotation.set(-0.06 - 0.20 * push + 0.14 * rise, -0.24 * push, 0);
+    // Front (left) leg: deep lunge, knee bent under the chest,
+    // slider foot flat on the ice ahead of the hips.
+    bones.thighL.rotation.set(0.62 + 0.72 * push - 0.89 * rise, 0, 0.18);
+    bones.shinL.rotation.set(-0.95 + 0.55 * push + 0.10 * rise, 0, -0.06);
+    bones.footL.rotation.set(-0.30 + 0.28 * push - 0.14 * rise, 0, 0);
+    // Back (right) leg: drives off the hack, then stretched
+    // straight behind, toe trailing low over the ice.
+    bones.thighR.rotation.set(-0.20 - 0.68 * push + 0.53 * rise, 0, -0.24 * push - 0.02);
+    bones.shinR.rotation.set(0.50 - 0.42 * push - 0.03 * rise, 0, 0.06);
+    bones.footR.rotation.set(0.30 - 0.05 * push - 0.35 * rise, 0, 0);
+    // Right glove wrapped on the stone handle until release, then
+    // lifts away; left glove grips the broom shaft for balance.
+    const handY = 0.41 + 0.41 * rise;
+    const handZ = 0.58 - 0.16 * rise;
+    // Elbow poles out to each side: the broom arm reaches down-out
+    // to the shaft and the stone arm bends naturally over the
+    // handle — neither elbow hikes up behind the head.
+    solveArm('R', [-0.03, handY, handZ], [0.80, -0.05, -0.30]);
+    const gripL = [-0.42, 0.60 - 0.02 * push + 0.32 * rise, 0.24];
+    solveArm('L', gripL, [-1.00, -0.70, -0.15]);
+    if (broom) {
+      // One-hand broom fit: pad planted on the ice ahead-left of
+      // the stone, shaft running pad -> left glove -> short tail
+      // past the glove. The stone hand never touches the shaft.
+      const padLocal = [-0.54 - 0.10 * push, 0.045, 0.66 + 0.16 * push];
+      const padEnd = mesh.localToWorld(new THREE.Vector3(...padLocal));
+      const gripWorld = gripPoint('L');
+      const axis = gripWorld.clone().sub(padEnd).normalize();
+      fitBroomAxis(broom, padEnd, axis, [0, 1, 0],
+        { L: gripWorld, R: gripPoint('R') });
+    }
     return { hipsY, push, rise };
   }
   return { mesh, bones, skeleton, pose, stand, deliver, gripPoint, fitBroom, stats, team, setExpression };

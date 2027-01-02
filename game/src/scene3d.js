@@ -47,8 +47,19 @@ export const SHOT_CAMS = {
   end: {
     C: { pos: [-1.60, 1.50, -3.78], tgt: [0.84, 0.52, 0.12], fov: 48 },
   },
+  // Delivery (shot 04 candidate): A side profile, B above, C the
+  // picked front camera — very low at ice level, slightly in front
+  // of the thrower and stepped to his broom/sliding-leg side, so the stone
+  // is large in the foreground, the whole lunge fits behind it and
+  // the gold groove runs under the stone toward the viewer. The
+  // crowd and original banners fill both sides behind him.
+  delivery: {
+    A: { pos: [2.70, 0.70, -8.90], tgt: [0.00, 0.38, -8.90], fov: 42 },
+    B: { pos: [0.50, 3.40, -6.40], tgt: [0.00, 0.00, -8.90], fov: 42 },
+    C: { pos: [-1.18, 0.48, -6.75], tgt: [0.02, 0.36, -8.90], fov: 40 },
+  },
 };
-export const SHOT_PICK = { cover: 'C', top: 'C', groove: 'C', end: 'C' };
+export const SHOT_PICK = { cover: 'C', top: 'C', groove: 'C', end: 'C', delivery: 'C' };
 function shotCamFor(state) {
   if (!state.shotCam) return null;
   const table = SHOT_CAMS[state.view];
@@ -225,50 +236,6 @@ function sprayAt(x, y, count, spread, seed, size = 0.0135) {
   return new THREE.Points(g, new THREE.PointsMaterial({
     color: 0xffffff, size, map: shardTex, alphaTest: 0.08,
     transparent: true, opacity: 0.9, depthWrite: false,
-  }));
-}
-
-// Cover-only ice-chip fan at a broom head: a clearly visible fan
-// of flat white ice shards kicked back and outward from the pad,
-// readable at 768x432 and clean in the game's graphic style (tiny
-// point sprites read as dirt). Shards lie low on the ice behind
-// the pad, never over faces, stones or labels. Seeded.
-function chipFan(x, y, side, seed) {
-  const pos = [], col = [];
-  const c = new THREE.Color();
-  let s = seed >>> 0 || 1;
-  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-  for (let i = 0; i < 34; i++) {
-    // Direction: backward (-x) fanning outward to the pad's side.
-    const ang = Math.PI + side * (0.08 + rnd() * 0.85);
-    const dx = Math.cos(ang), dy = Math.sin(ang);
-    const dist = 8 + Math.pow(rnd(), 0.8) * 62;
-    const cx = x + dx * dist, cy = y + dy * dist;
-    const len = 13 + rnd() * 26, wid = 3.2 + rnd() * 4.2;
-    const tip = toWorld(cx + dx * len / 2, cy + dy * len / 2);
-    const bl = toWorld(cx - dx * len / 2 - dy * wid, cy - dy * len / 2 + dx * wid);
-    const br = toWorld(cx - dx * len / 2 + dy * wid, cy - dy * len / 2 - dx * wid);
-    const h = 0.024 + rnd() * 0.02;
-    // Pale-blue shadow shard offset under each chip so white chips
-    // still read on white ice.
-    const sh = toWorld(4, 4), org = toWorld(0, 0);
-    const ox = sh.x - org.x, oz = sh.z - org.z;
-    pos.push(tip.x + ox, h - 0.004, tip.z + oz,
-             bl.x + ox, h - 0.004, bl.z + oz,
-             br.x + ox, h - 0.004, br.z + oz);
-    c.setHex(0x8fb8d8);
-    for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
-    pos.push(tip.x, h, tip.z, bl.x, h, bl.z, br.x, h, br.z);
-    c.setHex(i % 3 === 0 ? 0xcfe6f7 : 0xffffff);
-    for (let v = 0; v < 3; v++) col.push(c.r, c.g, c.b);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-    vertexColors: true, transparent: true, opacity: 0.96,
-    depthWrite: false, side: THREE.DoubleSide,
   }));
 }
 
@@ -1053,9 +1020,9 @@ export function createScene3D(container, hud) {
   }
 
   let trailKey = '';
-  function rebuildTrail(trail, highlight = false, colorHex = 0xd92b2b, lineOnly = false, coverFx = false) {
+  function rebuildTrail(trail, highlight = false, colorHex = 0xd92b2b, lineOnly = false, noFrost = false) {
     const key = trail && trail.length
-      ? `${highlight}:${colorHex}:${lineOnly}:${coverFx}:${trail.length >> 1}:${trail[trail.length - 1].x.toFixed(0)}` : '0';
+      ? `${highlight}:${colorHex}:${lineOnly}:${noFrost}:${trail.length >> 1}:${trail[trail.length - 1].x.toFixed(0)}` : '0';
     if (key === trailKey) return;
     trailKey = key;
     if (trailGroup) { scene.remove(trailGroup); disposeGroup(trailGroup); }
@@ -1070,19 +1037,14 @@ export function createScene3D(container, hud) {
       if (core) trailGroup.add(core);
       // Thin frost trail: a narrow bright wake on the ice directly
       // behind the moving stone, over the last stretch of its path.
-      // Cover only: short, wide and near-opaque white so it reads
-      // at 768x432 over the gold groove, stopping short of the
-      // stone itself so it never covers it.
-      const wake = coverFx
-        ? pts.slice(Math.max(0, pts.length - 17), Math.max(2, pts.length - 3))
-        : pts.slice(Math.max(0, pts.length - 26));
-      const frost = wake.length > 1
-        ? ribbon(wake, coverFx ? 0.58 : 0.22, 0xffffff,
-            coverFx ? 0.90 : 0.60, 0.019, true) : null;
-      if (frost) trailGroup.add(frost);
-      if (coverFx && wake.length > 1) {
-        const frostCore = ribbon(wake, 0.32, 0xffffff, 1.0, 0.021, true);
-        if (frostCore) trailGroup.add(frostCore);
+      // Removed from the cover (R3): the wide near-opaque cover
+      // version read as a white smear over the gold groove, so the
+      // cover keeps only the brush trail above.
+      if (!noFrost) {
+        const wake = pts.slice(Math.max(0, pts.length - 26));
+        const frost = wake.length > 1
+          ? ribbon(wake, 0.22, 0xffffff, 0.60, 0.019, true) : null;
+        if (frost) trailGroup.add(frost);
       }
       if (highlight && pts.length > 2) {
         // The path taken, unmissable: a red tube over the ribbon.
@@ -1187,15 +1149,8 @@ export function createScene3D(container, hud) {
     if (hero && Math.hypot(hero.vx || 0, hero.vy || 0) > 20) {
       // Ice spray off the stone and off both broom pads flanking it.
       fxGroup.add(sprayAt(hero.x - 26, hero.y, 72, 46, 12345));
-      if (state.view === 'cover') {
-        // Cover only: a clearly visible fan of ice chips at each
-        // broom head (the fine spray was invisible in the export).
-        fxGroup.add(chipFan(hero.x + 55, hero.y - 48, -1, 6789));
-        fxGroup.add(chipFan(hero.x + 55, hero.y + 48, 1, 24680));
-      } else {
-        fxGroup.add(sprayAt(hero.x + 55, hero.y - 48, 90, 42, 6789));
-        fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 90, 42, 24680));
-      }
+      fxGroup.add(sprayAt(hero.x + 55, hero.y - 48, 90, 42, 6789));
+      fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 90, 42, 24680));
     }
     if (struck && struck.trail && struck.trail.length > 1) {
       // One flat streak on the ice from the impact point to the
@@ -1493,7 +1448,7 @@ export function createScene3D(container, hud) {
       } else {
         th.mesh.position.set(stoneW.x - 0.02, 0, stoneW.z - 0.58);
         th.mesh.rotation.y = 0; // facing the house, down the sheet
-        th.setExpression('strain');
+        th.setExpression('focus');
         th.deliver(delivery.k || 0, thBroom);
       }
     }
@@ -2003,14 +1958,31 @@ export function createScene3D(container, hud) {
       }
       return { ...finish(acc), joints };
     };
+    // Entities behind the camera project mirrored across the
+    // frame; they are not in the shot and must not report boxes
+    // (the delivery camera looks back up the sheet, so the house
+    // stones and waiting players are behind it).
+    const camForward = new THREE.Vector3();
+    camera.getWorldDirection(camForward);
+    const inFront = (obj) => {
+      const p = new THREE.Vector3();
+      obj.getWorldPosition(p);
+      return p.sub(camera.position).dot(camForward) > 0.1;
+    };
     const entities = [];
     stonePool.forEach((slot, i) => {
       for (const team of ['red', 'blue']) {
-        if (!slot[team].visible) continue;
+        if (!slot[team].visible || !inFront(slot[team])) continue;
         const b = projectStone(slot[team]);
         if (b) entities.push({ id: `stone-${i}-${team}`, kind: 'stone', ...b });
       }
     });
+    for (const team of ['red', 'blue']) {
+      const ds = deliveryStones[team];
+      if (!ds.visible || !inFront(ds)) continue;
+      const b = projectStone(ds);
+      if (b) entities.push({ id: `delivery-stone-${team}`, kind: 'stone', ...b });
+    }
     for (const team of ['red', 'blue']) {
       const t = teams[team];
       const named = [
@@ -2020,7 +1992,7 @@ export function createScene3D(container, hud) {
         [`${team}-thrower`, t.thrower],
       ];
       for (const [id, p] of named) {
-        if (!p.mesh.visible) continue;
+        if (!p.mesh.visible || !inFront(p.mesh)) continue;
         const b = projectPlayer(p);
         if (b) entities.push({ id, kind: 'player', ...b });
       }

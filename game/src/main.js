@@ -8,7 +8,7 @@
 // camera and the same 3D scene seen from directly above. Menu and
 // puzzle screens are HUD-style panels over that live arena.
 //
-// Screenshot shots (?shot=cover|topdown|groove|end|menu|puzzles)
+// Screenshot shots (?shot=cover|topdown|groove|delivery|end|menu|puzzles)
 // freeze honest moments of one recorded match simulated through the
 // real physics (sim.js) — states a player reaches by playing. Every
 // number on screen comes out of that simulation, never hand-set.
@@ -324,6 +324,46 @@ function drawShot3D(kind, snap, t) {
     }, t);
     return;
   }
+  if (kind === 'delivery') {
+    // Shot 04: the hammer delivery itself, frozen mid-slide from
+    // the same recorded state the cover sweeps home — end 8, tied
+    // 5-5, FJORD lying shot, EMBER throwing the last stone. The
+    // resting stones and grooves are exactly as they lie before
+    // the throw; the delivery stone sits where the live slide
+    // animation puts it at k=0.84 (stone x = 128 + 210 * ease,
+    // ease = 0.16 + 0.84 * ((0.84 - 0.48) / 0.52)^1.35 = 0.671,
+    // so x = 269), on the gold groove the earlier carves laid
+    // down the sheet. Same deliver() pose a player sees in play.
+    const mBefore = clone(m);
+    mBefore.thrown.red -= 1; // the last stone, not yet released
+    s3.render({
+      ...base,
+      m: mBefore,
+      stones: snap.stones.slice(0, -1),
+      hero: null,
+      heroTeam: 'red',
+      view: 'delivery',
+      camera: 'delivery',
+      delivery: { team: 'red', stage: 'slide', k: 0.84,
+        stone: { x: 269, y: HACK.y } },
+      trail: [],
+      predicted: [],
+      ghost: [],
+      branches: null,
+      plan: null,
+      minimap: false,
+      readout: '',
+      shout: '',
+      banner: '',
+      grooveTag: '',
+      ghostTag: '',
+      controls: null,
+      phaseLabel: 'END 8 OF 8 · LAST STONE',
+      status: `TIED ${m.score.red}–${m.score.blue} · FJORD LIES SHOT · EMBER HAMMER, LAST STONE`,
+      hint: '',
+    }, t);
+    return;
+  }
   if (kind === 'end') {
     const won = m.winner === 'red';
     s3.render({
@@ -351,7 +391,7 @@ function drawShot(kind) {
   showOverlay(null);
   if (kind === 'groove') { drawShot3D(kind, grooveShot(), t); return; }
   const match = recordedMatch(RECORDED);
-  const snap = match.shots[kind === 'topdown' ? 'cover' : kind];
+  const snap = match.shots[kind === 'topdown' || kind === 'delivery' ? 'cover' : kind];
   if (!snap) return;
   drawShot3D(kind, snap, t);
 }
