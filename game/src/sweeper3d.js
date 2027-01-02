@@ -610,6 +610,54 @@ export function buildSweeper(team = 'red', variant = 0) {
     new THREE.MeshStandardMaterial({ color: 0xf2f5f9, roughness: 0.95 }));
   pompom.position.set(0, 0.188, -0.020);
   bones.head.add(pompom);
+  // Real head + hair under the beanie: the dome (r 0.156) is far
+  // wider than the head loft (rx 0.092), so sky showed through
+  // the hollow shell between hat and head on both sides. A hair
+  // crown just inside the dome closes the shell, and hair falls
+  // at both sides and the back carry it down to the jaw, so no
+  // background is visible under the rim from any angle. The face
+  // front stays clear: falls sit beside/behind the cheek plane.
+  hairMat.side = THREE.DoubleSide;
+  const hairCrown = new THREE.Mesh(
+    new THREE.SphereGeometry(0.149, 20, 14, 0, Math.PI * 2, 0, 1.82), hairMat);
+  hairCrown.position.copy(dome.position);
+  hairCrown.scale.copy(dome.scale);
+  hairCrown.rotation.copy(dome.rotation);
+  bones.head.add(hairCrown);
+  for (const sx of [-1, 1]) {
+    const sideHair = new THREE.Mesh(new THREE.SphereGeometry(0.058, 14, 12), hairMat);
+    sideHair.scale.set(0.62, 1.25, 1.05);
+    sideHair.position.set(sx * 0.112, -0.010, -0.005);
+    bones.head.add(sideHair);
+  }
+  const backHair = new THREE.Mesh(new THREE.SphereGeometry(0.070, 14, 12), hairMat);
+  backHair.scale.set(1.5, 1.25, 0.55);
+  backHair.position.set(0, -0.005, -0.105);
+  bones.head.add(backHair);
+  // Closed elbow joints: at a sharp bend the sleeve loft folds
+  // into a pale cut-cap ellipse where upper arm meets forearm.
+  // A jacket-cloth sphere on each elbow bone, a touch wider
+  // than the loft rings there, fills the fold so upper arm and
+  // forearm read as one continuous sleeve in every pose.
+  // Same material as the body loft (vertex colours + fresnel
+  // rim), so the joint shades exactly like the sleeve around it
+  // instead of reading as a flat separate cap.
+  for (const side of ['L', 'R']) {
+    const elbowGeo = new THREE.SphereGeometry(0.073, 18, 14);
+    const epos = elbowGeo.attributes.position;
+    const ecol = [];
+    const ebase = new THREE.Color(kit.jacket).lerp(new THREE.Color(0xe9b08e), 0.42);
+    for (let i = 0; i < epos.count; i++) {
+      const ny = epos.getY(i) / 0.073;
+      const c = ebase.clone().multiplyScalar(0.72 + 0.28 * Math.max(0, ny));
+      ecol.push(c.r, c.g, c.b);
+    }
+    elbowGeo.setAttribute('color', new THREE.Float32BufferAttribute(ecol, 3));
+    const elbowJoint = new THREE.Mesh(elbowGeo, material);
+    elbowJoint.scale.set(1, 1.08, 1);
+    elbowJoint.castShadow = true;
+    bones[`elbow${side}`].add(elbowJoint);
+  }
   // Delivery glove on the back (left, broom) arm only. In gold
   // that arm ends in a skin-coloured stump behind the shaft; this
   // charcoal glove fist wraps the same fist loft — centred on it,
