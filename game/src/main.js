@@ -156,10 +156,12 @@ function drawShot3D(kind, snap, t) {
     m, stones: snap.stones, grooves: snap.grooves, hero,
     trail: snap.lastTrail ?? [], struck: snap.struck ?? null,
     sweeping: true,
-    // Cover carries no inventory strip over the empty ice: the
-    // decision, groove label and control bar are its HUD. The
-    // other three shots keep the strip.
-    inventory: kind === 'cover' ? '' : INVENTORY,
+    // Cover: one bold inventory strip across the bottom. The
+    // other three shots keep the small inventory pill.
+    inventory: kind === 'cover'
+      ? '24 PUZZLES \u00B7 3 CPU SKIPS \u00B7 3 MODES \u00B7 8 ENDS \u00B7 16 STONES'
+      : INVENTORY,
+    inventoryStrip: kind === 'cover',
   };
   if (kind === 'cover' || kind === 'topdown') {
     // End 8, last stone, 5–5: the groove label is true in physics.js
@@ -205,18 +207,22 @@ function drawShot3D(kind, snap, t) {
       shout: '', // SWEEP IT already says it; no pill over the skip's head
       phaseLabel: 'END 8 OF 8 · LAST STONE',
       status: `TIED ${m.score.red}–${m.score.blue} · FJORD LIES SHOT · EMBER HAMMER, LAST STONE`,
+      // Top-down carries exactly four labels (the annotations
+      // above); the groove sentence lives on the cover only, so it
+      // is never a smaller duplicate here.
       grooveTag: kind === 'cover'
-        ? 'SWEPT GROOVE BENDS\nEVERY LATER STONE'
-        : 'SWEPT GROOVE BENDS EVERY LATER STONE',
+        ? 'SWEEP CARVES\nA GOLD GROOVE.\nEVERY LATER STONE\nRIDES IT.' : '',
       grooveTagAt: tagAt,
       grooveTagLarge: kind === 'cover',
-      // Cover: up beside the groove, on the empty ice past its bend
-      // — clear of the bottom control bar it used to hide behind,
-      // of every stone and player, and of the other labels.
-      grooveTagOffset: kind === 'cover' ? [442, -66] : [40, 118],
-      ghostTag: 'NO GROOVE: MISSES',
+      // Cover headline: the biggest text in the frame, beside the
+      // groove on the empty ice past its bend — clear of stones,
+      // players, the decision panels and the bottom bar. True in
+      // physics.js: carveGroove lays the track, grooveSteer bends
+      // every later stone that crosses it (either team).
+      grooveTagOffset: kind === 'cover' ? [545, -78] : [40, 118],
+      ghostTag: kind === 'cover' ? 'NO GROOVE: MISSES' : '',
       ghostTagOffset: kind === 'cover' ? [-190, -96] : [-350, -96],
-        controls: kind === 'cover' && snap.lastCall ? { ...snap.lastCall, sweeping: true } : null,
+        controls: null, // the inventory strip is the cover's bottom bar
       hint: '',
     }, t);
     return;

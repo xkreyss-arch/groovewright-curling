@@ -246,15 +246,19 @@ function buildBodyGeometry() {
   // waist hangs straight instead of cinching to the body, and the
   // chest is padded out — cloth with air in it, not a painted torso.
   // The hem squash ripples the bottom edge so it hangs unevenly.
-  const hemRipple = (theta) => 1 + 0.045 * Math.sin(theta * 6 + 1.2);
+  // The hem is part of the jacket: same cloth, same colour, flaring
+  // over the hips and covering the tops of the trouser legs. No dark
+  // band, no ripple — a separate ring at the waist reads as a belt
+  // the player is not wearing.
+  const hemColor = (theta) => shaded(C.jacket, foldShade(theta, 9, 0.10));
   L.addLoft([
-    { p: [0, 0.82, -0.16], rx: 0.150, rz: 0.112, bone: 'hips', color: trouserColor },
-    { p: [0, 0.885, -0.135], rx: 0.168, rz: 0.122, bone: 'hips', color: trouserColor },
-    { p: [0, 0.94, -0.115], rx: 0.178, rz: 0.130, bone: 'hips', color: () => C.jacketDark, squash: hemRipple },
-    { p: J.hips, rx: 0.190, rz: 0.136, bone: 'hips', color: jacketColor },
-    { p: [0, 1.01, -0.03], rx: 0.182, rz: 0.132, bone: 'spine', color: jacketColor },
-    { p: [0, 1.02, -0.02], rx: 0.186, rz: 0.134, bone: 'spine', color: jacketColor },
-    { p: J.spine, rx: 0.196, rz: 0.142, bone: 'spine', color: jacketColor },
+    { p: [0, 0.76, -0.17], rx: 0.208, rz: 0.158, bone: 'hips', color: hemColor },
+    { p: [0, 0.85, -0.145], rx: 0.202, rz: 0.148, bone: 'hips', color: hemColor },
+    { p: [0, 0.94, -0.115], rx: 0.197, rz: 0.142, bone: 'hips', color: hemColor },
+    { p: J.hips, rx: 0.194, rz: 0.140, bone: 'hips', color: hemColor },
+    { p: [0, 1.01, -0.03], rx: 0.196, rz: 0.140, bone: 'spine', color: jacketColor },
+    { p: [0, 1.02, -0.02], rx: 0.198, rz: 0.141, bone: 'spine', color: jacketColor },
+    { p: J.spine, rx: 0.202, rz: 0.144, bone: 'spine', color: jacketColor },
     { p: [0, 1.16, 0.16], rx: 0.218, rz: 0.150, bone: 'chest', color: jacketColor },
     { p: J.chest, rx: 0.230, rz: 0.150, bone: 'chest', color: jacketColor },
     { p: [0, 1.30, 0.335], rx: 0.205, rz: 0.130, bone: 'chest', color: jacketColor },
@@ -316,8 +320,8 @@ function buildBodyGeometry() {
     // The knee squash bulges the front where the leg bends.
     const kneeBulge = (theta) => 1 + 0.10 * Math.max(0, frontness(theta)) ** 4;
     L.addLoft([
-      { p: [th[0] * 0.45, th[1] + 0.06, th[2] - 0.02], rx: 0.108, rz: 0.110, bone: 'hips', color: trouserColor },
-      { p: th, rx: 0.118, rz: 0.120, bone: `thigh${side}`, color: trouserColor },
+      { p: [th[0] * 0.35, th[1] + 0.03, th[2] - 0.02], rx: 0.082, rz: 0.084, bone: 'hips', color: hemColor },
+      { p: th, rx: 0.106, rz: 0.108, bone: `thigh${side}`, color: hemColor },
       { p: [(th[0] + kn[0]) / 2, (th[1] + kn[1]) / 2, (th[2] + kn[2]) / 2 + 0.015], rx: 0.104, rz: 0.108, bone: `thigh${side}`, color: trouserColor },
       { p: kn, rx: 0.086, rz: 0.090, bone: `shin${side}`, color: trouserColor, squash: kneeBulge },
       { p: [(kn[0] + an[0]) / 2, (kn[1] + an[1]) / 2 + 0.02, (kn[2] + an[2]) / 2 - 0.02], rx: 0.078, rz: 0.082, bone: `shin${side}`, color: trouserColor },

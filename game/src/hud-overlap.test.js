@@ -1,9 +1,8 @@
 // GROOVEWRIGHT HUD overlap test —
 // run: node --test game/src/hud-overlap.test.js
 //
-// Regression guard for the cover bug where the yellow groove label
-// ("SWEPT GROOVE BENDS EVERY LATER STONE") rendered behind the
-// bottom control bar. For each of the four dossier screenshots this
+// Regression guard for the cover bug where the yellow groove
+// headline rendered behind the bottom bar. For each of the four dossier screenshots this
 // loads the real shot (?shot=cover|topdown|takeout|end) in headless
 // Chromium at the screenshot size, reads the on-screen box of every
 // visible HUD element through the ?hudrects=1 hook in main.js, and
@@ -146,18 +145,29 @@ for (const shot of SHOTS) {
       }
       assert.deepEqual(overlappingPairs(boxes), [],
         `${shot}: overlapping HUD boxes`);
-      if (shot === 'cover' || shot === 'topdown') {
+      if (shot === 'cover') {
         const tag = boxes.find((b) => b.id === 'hud-groove-tag');
-        assert.ok(tag, `${shot}: groove label is visible`);
-        if (shot === 'cover') {
-          // Readable at 768x432: the 1280-wide shot scales by 0.6.
-          assert.ok(tag.fontSize * 0.6 >= 10.5,
-            `cover: groove label ${tag.fontSize}px at 1280 = ` +
-            `${(tag.fontSize * 0.6).toFixed(1)}px at 768, too small to read`);
-          const bar = boxes.find((b) => b.id === 'hud-controls');
-          assert.ok(bar && tag.bottom <= bar.top,
-            'cover: groove label sits above the bottom control bar');
-        }
+        assert.ok(tag, 'cover: groove headline is visible');
+        // The headline is the biggest text in the frame and sits
+        // above the bottom inventory strip.
+        const biggest = Math.max(...boxes.map((b) => b.fontSize || 0));
+        assert.equal(tag.fontSize, biggest,
+          'cover: headline is the biggest text on the image');
+        const strip = boxes.find((b) => b.id === 'hud-inventory');
+        assert.ok(strip && tag.bottom <= strip.top,
+          'cover: headline sits above the inventory strip');
+        assert.ok(strip.left <= 1 && strip.right >= FRAME.width - 1,
+          'cover: inventory strip spans the whole bottom');
+      }
+      if (shot === 'topdown') {
+        // Exactly four labels, and no smaller duplicate of the
+        // cover headline or the no-groove tag.
+        const notes = boxes.filter((b) => b.id.startsWith('hud-note-'));
+        assert.equal(notes.length, 4, 'topdown: exactly four labels');
+        assert.ok(!boxes.find((b) => b.id === 'hud-groove-tag'),
+          'topdown: no duplicate groove label');
+        assert.ok(!boxes.find((b) => b.id === 'hud-ghost-tag'),
+          'topdown: no ghost label');
       }
     } finally {
       server.close();
