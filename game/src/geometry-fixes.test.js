@@ -20,11 +20,21 @@ test('beanie: hair crown inside dome, side+back falls to the jaw', () => {
 });
 
 test('elbows: jacket-cloth joint sphere on both elbow bones', () => {
-  assert.ok(sweeper.includes('new THREE.SphereGeometry(0.073, 18, 14)'),
-    'joint wider than the 0.068/0.070 loft rings at the elbow');
+  assert.ok(sweeper.includes('new THREE.SphereGeometry(0.074, 24, 18)'),
+    'rounded joint wider than the 0.068/0.070 loft rings at the elbow');
   assert.ok(sweeper.includes("bones[`elbow${side}`].add(elbowJoint)"),
     'both elbows, same mesh bug');
   assert.ok(sweeper.includes('new THREE.Mesh(elbowGeo, material)'), 'body material: sleeve shading, not a flat cap');
+});
+
+test('elbows: red sleeve material only, no pale/skin tint shoulder-to-wrist', () => {
+  const elbowBlock = sweeper.slice(sweeper.indexOf('Closed elbow joints'),
+    sweeper.indexOf('Delivery glove on the back'));
+  assert.ok(elbowBlock.includes('new THREE.Color(kit.jacket)'), 'same jacket red as the sleeve');
+  assert.ok(elbowBlock.includes('new THREE.Color(kit.jacketDark)'), 'sleeve back shading');
+  assert.ok(elbowBlock.includes('foldShade(theta, 7, 0.20)'), 'same fold shading as sleeveColor');
+  assert.ok(!/0xe9b08e|\.lerp\(|C\.skin|stripeWhite/i.test(elbowBlock),
+    'no skin/pale/white colour mixed into the elbow joint or end cap');
 });
 
 test('pose, camera inputs and delivery face untouched', () => {
