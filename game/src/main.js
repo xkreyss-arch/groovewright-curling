@@ -290,13 +290,22 @@ function drawShot3D(kind, snap, t) {
     // real simulated throw in sim.js grooveShot — EMBER red at the
     // centre (17px from the button), FJORD blue knocked outward
     // (83px from the button, edge gap 51px, about one stone width),
-    // one solid blue streak back to the impact point, the gold
+    // the impact burst at the contact point between the stones,
+    // one light streak back along blue's escape, the navy/neon
     // groove leading into the red stone. Exactly two labels, both
     // clear of the stones and the groove, plus the same scoreboard
     // (top-left), minimap (top-right) and inventory strip (bottom)
     // the other shots carry — none of them covers a stone, the
     // groove, a label or the button.
     const blue = snap.stones[0];
+    // Contact point: one stone radius back from blue's pre-impact
+    // centre along its escape direction — between the two stones.
+    const esc = snap.struck.trail;
+    const escDx = esc[esc.length - 1].x - esc[0].x;
+    const escDy = esc[esc.length - 1].y - esc[0].y;
+    const escLen = Math.hypot(escDx, escDy) || 1;
+    const contact = { x: snap.impact.x - (escDx / escLen) * 24,
+      y: snap.impact.y - (escDy / escLen) * 24 };
     s3.render({
       ...base,
       view: 'groove',
@@ -308,7 +317,7 @@ function drawShot3D(kind, snap, t) {
       branches: null,
       plan: null,
       minimap: true,
-      impactBurst: snap.impact,
+      impactBurst: { ...snap.impact, contact, seed: 20270102, k: 1 },
       tiltStruck: true,
       annotations: [
         { text: 'KNOCKED OUT', at: blue, dx: 170, dy: -110 },
@@ -418,6 +427,8 @@ const live = {
   trail: [],
   ghost: [],
   struck: null,
+  impactBurst: null,   // {x, y, contact, seed, k} hard-hit burst
+  impactAge: 0,
   sweeping: false,
   carving: false,
   chargedThisThrow: false,
@@ -488,7 +499,7 @@ function startPuzzle(index) {
   live.phase = 'aim';
   live.banner = null;
   live.hero = null;
-  live.trail = []; live.ghost = []; live.struck = null;
+  live.trail = []; live.ghost = []; live.struck = null; live.impactBurst = null;
   live.branches = null; live.predicted = [];
   live.feedback = null; live.reaction = null; live.preThrow = null;
   // Every puzzle starts with its own sensible call (the proven
@@ -722,7 +733,7 @@ function releaseFromDelivery() {
   live.hero = stone;
   live.heroCall = { team, tx, ty, power, spin, sweep: false, kind };
   live.trail = [{ x: stone.x, y: stone.y }];
-  live.struck = null;
+  live.struck = null; live.impactBurst = null;
   live.contacted = false;
   live.chargedThisThrow = false;
   live.carving = false;
@@ -826,7 +837,7 @@ function retryThrow() {
   live.state.throwId = live.preThrow.throwId;
   live.feedback = null;
   live.hero = null;
-  live.trail = []; live.ghost = []; live.struck = null;
+  live.trail = []; live.ghost = []; live.struck = null; live.impactBurst = null;
   live.banner = null;
   aimDelivery('red');
   defaultShotForTurn();
@@ -904,6 +915,13 @@ function update(dt) {
       if (s !== hero && before[j] <= 4 && speed(s) > 40) {
         live.contacted = true;
         soundCollision(Math.min(1, speed(s) / 420));
+        // Every hard hit in gameplay gets the impact burst at the
+        // contact point between the two stones, seeded from that
+        // point so the same hit always bursts the same way.
+        const contact = { x: (hero.x + s.x) / 2, y: (hero.y + s.y) / 2 };
+        live.impactBurst = { x: s.x, y: s.y, contact,
+          seed: Math.round(contact.x * 7 + contact.y * 13), k: 1 };
+        live.impactAge = 0;
         if (!live.struck) {
           live.struck = { team: s.team, trail: [], x: s.x, y: s.y, stone: s };
         }
@@ -920,6 +938,12 @@ function update(dt) {
     live.struck.x = live.struck.stone.x;
     live.struck.y = live.struck.stone.y;
     live.struck.dead = live.struck.stone.dead;
+  }
+  if (live.impactBurst) {
+    // Burst lives ~0.85 s (k: 1 -> 0, ring expands as it fades);
+    // the object stays so the escape streak keeps its light form.
+    live.impactAge += dt;
+    live.impactBurst.k = Math.max(0, 1 - live.impactAge / 0.85);
   }
 
   // Price both endings of the stone in flight, twice a second, by
@@ -993,6 +1017,7 @@ function liveScene(t) {
     predicted: (live.phase === 'aim' || live.phase === 'charging')
       ? predictedAimTrail() : live.predicted,
     struck: live.struck,
+    impactBurst: live.impactBurst,
     branches: live.branches,
     sweeping: live.sweeping,
     counting,
@@ -1074,6 +1099,7 @@ function drawLive(t) {
     inventory: '',
     ghost: live.feedback ? [] : scene.ghost,
     struck: scene.struck,
+    impactBurst: scene.impactBurst,
     aim: (live.phase === 'aim' || live.phase === 'charging')
       ? live.aim
       : live.feedback ? live.feedback.target : null,

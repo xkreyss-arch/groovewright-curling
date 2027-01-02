@@ -28,9 +28,14 @@ end-score outcome of each branch instead. 8 ends, 8 stones per team per end
 
 The twist, and its price: sweeping does more than keep a stone's speed.
 While you sweep ahead of your sliding stone, the brush **carves a glowing
-groove** into the ice along its path — bright neon violet for your
-team, deeper violet for the CPU, so both teams' grooves are readable
-on the same sheet. Every later stone that
+groove** into the ice along its path — a dark navy channel with a
+neon violet bed and white-hot spine (brighter for your team, deeper
+for the CPU), so both teams' grooves are readable on the same sheet.
+The moving stone rides as the head of a violet comet — flare, thin
+star rays, one halo ring, faint lens circles and a long tapered
+tail back along the groove — and every hard hit bursts at the
+contact point: white-hot flash, violet-and-gold star burst,
+shockwave ring and ice shards behind the stones. Every later stone that
 crosses that groove is steered along it — **your own stones included**,
 so a groove cut for your hammer stone can also bend it into trouble.
 Carving is rationed to **3 charges per team per end** (shown in the

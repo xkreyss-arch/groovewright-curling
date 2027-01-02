@@ -73,38 +73,41 @@ function shotCamFor(state) {
   return table[state.camVariant] || table[SHOT_PICK[state.view]];
 }
 
-const NEON = { edge: 0x4b0a80, core: 0x9b1dff, highlight: 0xf0dcff };
-// Carved-channel cross-section: a trench cut in ICE filled with
-// neon violet — the single most visible element in every shot.
-// [offset as fraction of width, height, colour]
-// Trial (2 Jan, purple): same offsets/heights (shape frozen),
-// colours only — bright neon violet bed #9B1DFF, thin deep-violet
-// edge #4B0A80 against the ice, lighter violet rim crest, deep
-// violet inner walls. The highlight stripe (#F0DCFF) is the spine
-// ribbon laid on the bed in rebuildGrooves. No wide halo.
+const NEON = {
+  navy: 0x071633, navyWall: 0x0a1e42, edge: 0x4b0a80,
+  core: 0x9b1dff, bright: 0xc77dff, highlight: 0xf0dcff, gold: 0xffd34d,
+};
+// Light-and-impact trial (2 Jan): the groove is a narrow dark navy
+// channel cut into white ice, so the violet light inside it can
+// actually glow. Same offsets/heights as the purple trial (shape,
+// cameras, players, crowd, ice, rules and physics frozen); only
+// the cross-section colours change — navy walls, a violet bed that
+// narrows to the centre, and the white-violet spine ribbon laid on
+// top in rebuildGrooves. A navy under-ribbon peeks out both sides
+// with crisp edges. No wide pale halo, no haze, no banding.
 const CHANNEL_HOT = [
-  [-0.62, 0.008, 0x4b0a80], [-0.55, 0.034, 0xb44dff], [-0.47, 0.016, 0x5e0d9e],
-  [-0.38, 0.005, 0x6a0fb8], [-0.26, 0.007, 0x850fe0], [-0.12, 0.010, 0x9b1dff],
-  [0.00, 0.011, 0x9b1dff],
-  [0.12, 0.010, 0x9b1dff], [0.26, 0.007, 0x850fe0], [0.38, 0.005, 0x6a0fb8],
-  [0.47, 0.016, 0x5e0d9e], [0.55, 0.034, 0xb44dff], [0.62, 0.008, 0x4b0a80],
+  [-0.62, 0.008, 0x071633], [-0.55, 0.034, 0x12265e], [-0.47, 0.016, 0x0a1e42],
+  [-0.38, 0.005, 0x141b4d], [-0.26, 0.007, 0x6a0fb8], [-0.12, 0.010, 0x9b1dff],
+  [0.00, 0.011, 0xb44dff],
+  [0.12, 0.010, 0x9b1dff], [0.26, 0.007, 0x6a0fb8], [0.38, 0.005, 0x141b4d],
+  [0.47, 0.016, 0x0a1e42], [0.55, 0.034, 0x12265e], [0.62, 0.008, 0x071633],
 ];
 const CHANNEL_COLD = [
-  [-0.62, 0.008, 0x3d0866], [-0.55, 0.028, 0x9d4edd], [-0.47, 0.013, 0x4b0a80],
-  [-0.38, 0.004, 0x560e94], [-0.26, 0.006, 0x7113c4], [-0.12, 0.008, 0x7f16d4],
+  [-0.62, 0.008, 0x060f28], [-0.55, 0.028, 0x0e1e4a], [-0.47, 0.013, 0x081736],
+  [-0.38, 0.004, 0x10163e], [-0.26, 0.006, 0x4b0a80], [-0.12, 0.008, 0x7113c4],
   [0.00, 0.009, 0x8a1ae0],
-  [0.12, 0.008, 0x7f16d4], [0.26, 0.006, 0x7113c4], [0.38, 0.004, 0x560e94],
-  [0.47, 0.013, 0x4b0a80], [0.55, 0.028, 0x9d4edd], [0.62, 0.008, 0x3d0866],
+  [0.12, 0.008, 0x7113c4], [0.26, 0.006, 0x4b0a80], [0.38, 0.004, 0x10163e],
+  [0.47, 0.013, 0x081736], [0.55, 0.028, 0x0e1e4a], [0.62, 0.008, 0x060f28],
 ];
 
-// Shot 03 only: deeper violet walls so the neon bed keeps its
-// saturation under the arena lights at the high side angle.
+// Shot 03 only: same navy channel, violet bed a touch hotter so it
+// keeps its saturation at the high side angle.
 const CHANNEL_CRISP = [
-  [-0.62, 0.008, 0x38075e], [-0.55, 0.034, 0xa63dff], [-0.47, 0.016, 0x4b0a80],
-  [-0.38, 0.005, 0x5e0d9e], [-0.26, 0.007, 0x7e14d6], [-0.12, 0.010, 0x8f18f2],
-  [0.00, 0.011, 0x9b1dff],
-  [0.12, 0.010, 0x8f18f2], [0.26, 0.007, 0x7e14d6], [0.38, 0.005, 0x5e0d9e],
-  [0.47, 0.016, 0x4b0a80], [0.55, 0.034, 0xa63dff], [0.62, 0.008, 0x38075e],
+  [-0.62, 0.008, 0x071633], [-0.55, 0.034, 0x162c6e], [-0.47, 0.016, 0x0a1e42],
+  [-0.38, 0.005, 0x171d55], [-0.26, 0.007, 0x7e14d6], [-0.12, 0.010, 0xa63dff],
+  [0.00, 0.011, 0xc77dff],
+  [0.12, 0.010, 0xa63dff], [0.26, 0.007, 0x7e14d6], [0.38, 0.005, 0x171d55],
+  [0.47, 0.016, 0x0a1e42], [0.55, 0.034, 0x162c6e], [0.62, 0.008, 0x071633],
 ];
 
 function canvasTexture(w, h, draw) {
@@ -123,7 +126,7 @@ function canvasTexture(w, h, draw) {
 // the ONLY addition is this fade, carried in uv.x (0 at either end,
 // 1 once a short stretch in) times a black-to-white alphaMap.
 let endFadeTex = null;
-function endFadeUvs(pts, vertsPerPt, fadeCap = 0.55) {
+function getFadeTex() {
   if (!endFadeTex) {
     endFadeTex = canvasTexture(256, 1, (ctx, w, h) => {
       const grad = ctx.createLinearGradient(0, 0, w, 0);
@@ -133,6 +136,10 @@ function endFadeUvs(pts, vertsPerPt, fadeCap = 0.55) {
       ctx.fillRect(0, 0, w, h);
     });
   }
+  return endFadeTex;
+}
+function endFadeUvs(pts, vertsPerPt, fadeCap = 0.55) {
+  getFadeTex();
   const cum = [0];
   for (let i = 1; i < pts.length; i++)
     cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
@@ -173,12 +180,22 @@ function ribbon(points, width, color, opacity, y, fadeEnds = false, unmapped = f
     g.setAttribute('uv', new THREE.Float32BufferAttribute(endFadeUvs(pts, 2, typeof fadeEnds === 'number' ? fadeEnds : 0.55), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    color, transparent: opacity < 1 || fadeEnds, opacity, roughness: 0.55,
-    metalness: 0.15, depthWrite: opacity >= 1 && !fadeEnds,
-    alphaMap: fadeEnds ? endFadeTex : null, toneMapped: !unmapped,
-    polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
-  }));
+  // Unmapped ribbons are light (navy channel, white-hot spine):
+  // unlit basic material so the hex reads true at every camera
+  // angle instead of going grey under the arena lights.
+  const m = new THREE.Mesh(g, unmapped
+    ? new THREE.MeshBasicMaterial({
+        color, transparent: opacity < 1 || fadeEnds, opacity,
+        depthWrite: opacity >= 1 && !fadeEnds,
+        alphaMap: fadeEnds ? endFadeTex : null, toneMapped: false,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshStandardMaterial({
+        color, transparent: opacity < 1 || fadeEnds, opacity, roughness: 0.55,
+        metalness: 0.15, depthWrite: opacity >= 1 && !fadeEnds,
+        alphaMap: fadeEnds ? endFadeTex : null, toneMapped: true,
+        polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
+      }));
   m.receiveShadow = true;
   return m;
 }
@@ -225,8 +242,7 @@ function dashedRibbon(points, width, color, y, markEnd = true) {
 // Deterministic ice spray: white chips kicked up behind a sliding
 // stone and under the brush pads. Seeded, so two renders match.
 let shardTex = null;
-let burstTex = null;
-function sprayAt(x, y, count, spread, seed, size = 0.0135) {
+function getShardTex() {
   // Irregular shard sprite (own art): a jagged ice splinter, never a
   // square point — big white squares read as a rendering glitch.
   if (!shardTex) {
@@ -242,6 +258,10 @@ function sprayAt(x, y, count, spread, seed, size = 0.0135) {
       ctx.lineTo(30, 44); ctx.lineTo(24, 28); ctx.closePath(); ctx.fill();
     });
   }
+  return shardTex;
+}
+function sprayAt(x, y, count, spread, seed, size = 0.0135) {
+  getShardTex();
   const pos = [];
   let s = seed >>> 0 || 1;
   const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
@@ -257,36 +277,152 @@ function sprayAt(x, y, count, spread, seed, size = 0.0135) {
   }));
 }
 
-// Small four-point glint sprite (trial purple): own canvas art,
-// pale-violet core, thin cross spikes — never a round blob.
-let glintTex = null;
-function glintSprite(size) {
-  if (!glintTex) {
-    glintTex = canvasTexture(64, 64, (ctx) => {
-      ctx.clearRect(0, 0, 64, 64);
-      const spike = (rot) => {
-        ctx.save(); ctx.translate(32, 32); ctx.rotate(rot);
-        const g = ctx.createLinearGradient(-30, 0, 30, 0);
-        g.addColorStop(0, 'rgba(155,29,255,0)');
-        g.addColorStop(0.5, 'rgba(240,220,255,0.95)');
-        g.addColorStop(1, 'rgba(155,29,255,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.moveTo(-30, 0); ctx.lineTo(0, -3.2); ctx.lineTo(30, 0);
-        ctx.lineTo(0, 3.2); ctx.closePath(); ctx.fill();
-        ctx.restore();
-      };
-      spike(0); spike(Math.PI / 2);
-      ctx.fillStyle = 'rgba(255,255,255,1)';
-      ctx.beginPath(); ctx.arc(32, 32, 3.4, 0, Math.PI * 2); ctx.fill();
+// ---- Light kit (comet groove + impact burst), all generated in
+// code, all flat on the ice BEHIND/BETWEEN the stones: depth test
+// stays on, so a stone body always occludes the centre of its own
+// flare and no handle, colour or face is ever washed out. Every
+// material is toneMapped:false so the violet/gold hex reads true
+// on white ice. Seeded, so two renders are byte-identical.
+export const COMET_LENS_CIRCLES = 3; // brief: 3 or 4 at most
+const STONE_W = 48 * SCALE;          // one stone width, metres
+
+function seededRng(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+// Impact burst geometry, pure and testable: ray lengths in metres,
+// longest ray = burst radius. Diameter lands at 2-2.5 stone widths
+// by construction (max ray 1.02-1.18 stone widths, doubled).
+export function impactBurstSpec(seed) {
+  const rnd = seededRng(seed);
+  const rays = [];
+  for (let i = 0; i < 14; i++) {
+    rays.push({
+      angle: (i / 14) * Math.PI * 2 + (rnd() - 0.5) * 0.30,
+      len: STONE_W * (0.65 + rnd() * 0.50),       // varied lengths
+      gold: i % 3 === 1,
     });
   }
-  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glintTex, transparent: true, opacity: 0.95, toneMapped: false,
-    depthWrite: false, blending: THREE.AdditiveBlending,
+  rays[0].len = STONE_W * 1.18;                   // pin the diameter
+  const shards = [];
+  for (let i = 0; i < 34; i++) {
+    const a = rnd() * Math.PI * 2, r = 0.16 + rnd() * 0.46;
+    shards.push({ dx: Math.cos(a) * r, dy: Math.sin(a) * r,
+      h: 0.02 + rnd() * 0.13 });
+  }
+  return { rays, shards, diameter: 2 * Math.max(...rays.map((r) => r.len)) };
+}
+
+// Tapered light ribbon along game points (head first): width and
+// brightness fall to a point at the tip. Vertex colours carry the
+// white-hot -> violet falloff; uv.x carries the alpha fade.
+function taperedRibbon(points, headWidth, headHex, tipHex, opacity, y) {
+  if (!points || points.length < 2) return null;
+  const pts = points.map((p) => toWorld(p.x, p.y));
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++)
+    cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z));
+  const total = cum[cum.length - 1] || 1;
+  const pos = [], col = [], uv = [], idx = [];
+  const cHead = new THREE.Color(headHex), cTip = new THREE.Color(tipHex), c = new THREE.Color();
+  for (let i = 0; i < pts.length; i++) {
+    const k = cum[i] / total;                       // 0 head, 1 tip
+    const wdt = headWidth * Math.pow(1 - k, 0.72);
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
+    const nx = -dz / len, nz = dx / len;
+    pos.push(pts[i].x + nx * wdt / 2, y, pts[i].z + nz * wdt / 2);
+    pos.push(pts[i].x - nx * wdt / 2, y, pts[i].z - nz * wdt / 2);
+    c.copy(cHead).lerp(cTip, Math.pow(k, 0.6));
+    col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+    uv.push(1 - k, 0.5, 1 - k, 0.5);
+    if (i > 0) {
+      const q = (i - 1) * 2;
+      idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity, toneMapped: false,
+    alphaMap: getFadeTex(), depthWrite: false, side: THREE.DoubleSide,
   }));
-  sp.scale.set(size, size, 1);
-  return sp;
+  m.renderOrder = 5;
+  return m;
+}
+
+let radialTex = null, ringTex = null;
+function getRadialTex() {
+  if (!radialTex) radialTex = canvasTexture(128, 128, (ctx) => {
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  });
+  return radialTex;
+}
+function getRingTex() {
+  if (!ringTex) ringTex = canvasTexture(128, 128, (ctx) => {
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,0)');
+    g.addColorStop(0.72, 'rgba(255,255,255,0)');
+    g.addColorStop(0.86, 'rgba(255,255,255,0.9)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  });
+  return ringTex;
+}
+// Soft flat disc/ring on the ice (flare, halo, flash, shockwave).
+function flatGlow(x, y, diameter, hex, opacity, yWorld, ring = false) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(diameter, diameter),
+    new THREE.MeshBasicMaterial({
+      map: ring ? getRingTex() : getRadialTex(), color: hex,
+      transparent: true, opacity, toneMapped: false, depthWrite: false,
+    }));
+  const v = toWorld(x, y);
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(v.x, yWorld, v.z);
+  m.renderOrder = 5;
+  return m;
+}
+// Thin tapered star rays flat on the ice around a game point.
+// rays: [{angle (game space), len (m), hex}] — short and thin,
+// never spikes, never a square glitch.
+function starRays(cx, cy, rays, baseWidth, opacity, yWorld) {
+  const pos = [], col = [], idx = [];
+  const c = new THREE.Color();
+  rays.forEach((r, i) => {
+    const ux = Math.cos(r.angle), uy = Math.sin(r.angle);
+    const px = -uy, py = ux, r0 = 0.10 / SCALE, r1 = r.len / SCALE;
+    const bw = (baseWidth / SCALE) / 2;
+    const tri = [
+      [cx + ux * r0 + px * bw, cy + uy * r0 + py * bw],
+      [cx + ux * r0 - px * bw, cy + uy * r0 - py * bw],
+      [cx + ux * r1, cy + uy * r1],
+    ];
+    for (const [gx, gy] of tri) {
+      const v = toWorld(gx, gy);
+      pos.push(v.x, yWorld, v.z);
+    }
+    c.setHex(r.hex);
+    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+    idx.push(i * 3, i * 3 + 1, i * 3 + 2);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity, toneMapped: false,
+    depthWrite: false, side: THREE.DoubleSide,
+  }));
+  m.renderOrder = 5;
+  return m;
 }
 
 // Groove as a channel carved into the ice: a profiled ribbon whose
@@ -322,12 +458,13 @@ function channelRibbon(points, width, profile, fadeEnds = false) {
       endFadeUvs(pts, profile.length, typeof fadeEnds === 'number' ? fadeEnds : 0.55), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.16, metalness: 0.38,
-    emissive: 0x4b0a80, emissiveIntensity: 0.38, toneMapped: false,
+  // Unlit: the navy walls and violet bed are emitted light, not a
+  // lit surface — vertex colours read true from every camera.
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+    vertexColors: true, toneMapped: false,
     transparent: fadeEnds, depthWrite: !fadeEnds,
     alphaMap: fadeEnds ? endFadeTex : null,
-    polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
+    side: THREE.DoubleSide,
   }));
   m.receiveShadow = true;
   return m;
@@ -376,7 +513,8 @@ function disposeGroup(group) {
   group.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
     if (o.material) (Array.isArray(o.material) ? o.material : [o.material])
-      .forEach((m) => { if (m.map && m.map !== shardTex && m.map !== burstTex ) m.map.dispose(); m.dispose(); });
+      .forEach((m) => { if (m.map && m.map !== shardTex && m.map !== radialTex &&
+        m.map !== ringTex && m.alphaMap !== endFadeTex) m.map.dispose(); m.dispose(); });
   });
 }
 
@@ -1057,54 +1195,41 @@ export function createScene3D(container, hud) {
         .filter((_, i) => i % 2 === 0 || i === pts.length - 1);
       const hot = team === heroTeam;
       const w = GROOVE_RADIUS * 2 * SCALE;
-      // Narrow violet glow around the cut only, so the saturated
-      // neon bed carries the whole read — never a wide halo.
-      // Shot 03 (crisp): the groove is the subject, so the frost
-      // halo and pale spine that wash it out at this angle are
-      // thinned, the saturated hot channel carries it, and the
-      // end fade is short — crisp edges, no washed patch near
-      // the stones. Other views keep the safe-candidate look.
-      // Trial purple: narrow soft violet glow on the ice both sides
-      // (never a wide pale halo), toneMapped off like the channel.
-      const melt = ribbon(sorted, w * (crisp ? 1.10 : 1.18), NEON.core,
-        crisp ? 0.12 : hot ? 0.15 : 0.10, 0.0025, crisp ? 0.18 : true, true);
-      if (melt) grooveGroup.add(melt);
+      // Light trial: a narrow dark navy channel UNDER the groove,
+      // peeking out both sides with crisp edges so the violet
+      // light glows against white ice instead of washing into it.
+      // toneMapped off, near-opaque, no wide halo. Shot 03 keeps
+      // the short end fade so no washed patch sits near the stones.
+      const navy = ribbon(sorted, w * 1.62, NEON.navy,
+        0.97, 0.0018, crisp ? 0.18 : true, true);
+      if (navy) { navy.renderOrder = 1; grooveGroup.add(navy); }
       const channel = channelRibbon(sorted, w * 1.18,
         crisp ? CHANNEL_CRISP : hot ? CHANNEL_HOT : CHANNEL_COLD, crisp ? 0.18 : true);
-      if (channel) grooveGroup.add(channel);
-      // Trial purple: ONE crisp highlight stripe #F0DCFF along the
-      // groove bed, toneMapped off.
-      const spine = ribbon(sorted, w * 0.07, NEON.highlight,
-        crisp ? 0.85 : hot ? 0.90 : 0.55, 0.015, crisp ? 0.18 : true, true);
-      if (spine) grooveGroup.add(spine);
-      // Trial: a few small four-point glints near the stone only
-      // (the hot groove's far end), deterministic positions.
-      if (hot && sorted.length > 8) {
-        for (const [frac, off, size] of [[0.90, 0.10, 0.20], [0.96, -0.08, 0.26], [1.0, 0.05, 0.17]]) {
-          const i = Math.min(sorted.length - 1, Math.floor(frac * (sorted.length - 1)));
-          const glint = glintSprite(size);
-          const wp = toWorld(sorted[i].x, sorted[i].y + off / SCALE);
-          glint.position.set(wp.x, 0.06, wp.z);
-          grooveGroup.add(glint);
-        }
-      }
+      if (channel) { channel.renderOrder = 2; grooveGroup.add(channel); }
+      // One thin white-hot spine down the violet bed, toneMapped
+      // off — the comet tail (rebuildFx) rides this line.
+      const spine = ribbon(sorted, w * 0.07, 0xffffff,
+        crisp ? 0.95 : hot ? 0.95 : 0.60, 0.015, crisp ? 0.18 : true, true);
+      if (spine) { spine.renderOrder = 3; grooveGroup.add(spine); }
     }
     scene.add(grooveGroup);
   }
 
   let trailKey = '';
-  function rebuildTrail(trail, highlight = false, colorHex = 0xd92b2b, lineOnly = false, noFrost = false) {
+  function rebuildTrail(trail, highlight = false, colorHex = 0xd92b2b, lineOnly = false, noFrost = false, comet = false) {
     const key = trail && trail.length
-      ? `${highlight}:${colorHex}:${lineOnly}:${noFrost}:${trail.length >> 1}:${trail[trail.length - 1].x.toFixed(0)}` : '0';
+      ? `${highlight}:${colorHex}:${lineOnly}:${noFrost}:${comet}:${trail.length >> 1}:${trail[trail.length - 1].x.toFixed(0)}` : '0';
     if (key === trailKey) return;
     trailKey = key;
     if (trailGroup) { scene.remove(trailGroup); disposeGroup(trailGroup); }
     trailGroup = new THREE.Group();
     if (trail && trail.length > 1) {
       const pts = trail.filter((_, i) => i % 2 === 0 || i === trail.length - 1);
-      const spray = lineOnly ? null : ribbon(pts, highlight ? 0.72 : 0.62,
+      // With the comet lit, its tapered tail replaces the old
+      // white spray/core wake — light, not a white smear.
+      const spray = lineOnly || comet ? null : ribbon(pts, highlight ? 0.72 : 0.62,
         highlight ? 0xffffff : 0xffffff, highlight ? 0.85 : 0.34, 0.012);
-      const core = lineOnly ? null : ribbon(pts, highlight ? 0.46 : 0.34,
+      const core = lineOnly || comet ? null : ribbon(pts, highlight ? 0.46 : 0.34,
         highlight ? colorHex : 0xffffff, highlight ? 0.95 : 0.55, 0.016);
       if (spray) trailGroup.add(spray);
       if (core) trailGroup.add(core);
@@ -1113,7 +1238,7 @@ export function createScene3D(container, hud) {
       // Removed from the cover (R3): the wide near-opaque cover
       // version read as a white smear over the neon groove, so the
       // cover keeps only the brush trail above.
-      if (!noFrost) {
+      if (!noFrost && !comet) {
         const wake = pts.slice(Math.max(0, pts.length - 26));
         const frost = wake.length > 1
           ? ribbon(wake, 0.22, 0xffffff, 0.60, 0.019, true) : null;
@@ -1129,6 +1254,7 @@ export function createScene3D(container, hud) {
         trailGroup.add(tube);
       }
     }
+    trailGroup.traverse((o) => { o.renderOrder = 4; });
     scene.add(trailGroup);
   }
 
@@ -1155,7 +1281,8 @@ export function createScene3D(container, hud) {
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(e.x, 0.035, e.z);
       predictedLine.add(ring);
-      scene.add(predictedLine);
+      predictedLine.traverse((o) => { o.renderOrder = 4; });
+    scene.add(predictedLine);
       return;
     }
     const pts = predicted.map((p) => {
@@ -1179,6 +1306,7 @@ export function createScene3D(container, hud) {
           color: 0x00a8e8, transparent: true, opacity: 0.95 }));
       predictedLine.add(tube);
     }
+    predictedLine.traverse((o) => { o.renderOrder = 4; });
     scene.add(predictedLine);
     const end = pts[pts.length - 1];
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.30, 0.38, 40),
@@ -1201,18 +1329,175 @@ export function createScene3D(container, hud) {
     if (!ghost || ghost.length < 2) return;
     const from = hero ? ghost.filter((p) => p.x >= hero.x - 30) : ghost;
     ghostGroup = dashedRibbon(from.length > 1 ? from : ghost, 0.075, 0xd92b2b, 0.028);
-    if (ghostGroup) scene.add(ghostGroup);
+    if (ghostGroup) { ghostGroup.traverse((o) => { o.renderOrder = 4; }); scene.add(ghostGroup); }
   }
 
-  // Motion trail spray + struck-stone escape trail, rebuilt per frame
-  // from state (cheap: a few hundred points).
+  // Comet groove: the moving stone is the head of a violet comet.
+  // White-violet flare + thin star rays + ONE soft halo ring + 3
+  // faint lens circles along a long tapered tail back along the
+  // groove (thin white-hot core, violet falloff, brightest at the
+  // stone, fading to a point). All flat on the ice behind the
+  // stone, so the stone, handle and sweepers stay fully visible.
+  function cometHead(state) {
+    if (state.hero) {
+      const sp = Math.hypot(state.hero.vx || 0, state.hero.vy || 0);
+      return { x: state.hero.x, y: state.hero.y,
+        dx: sp > 5 ? state.hero.vx / sp : 1, dy: sp > 5 ? state.hero.vy / sp : 0,
+        intensity: Math.max(0.28, Math.min(1, sp / 150)) };
+    }
+    if (state.delivery && state.delivery.stage === 'slide') {
+      return { x: state.delivery.stone.x, y: state.delivery.stone.y,
+        dx: 1, dy: 0, intensity: 0.85 };
+    }
+    return null;
+  }
+  function cometPath(state, head, maxLen) {
+    const walk = (raw) => {
+      const pts = [raw[0]]; let acc = 0;
+      for (let i = 1; i < raw.length && acc < maxLen; i++) {
+        const d = Math.hypot(raw[i].x - raw[i - 1].x, raw[i].y - raw[i - 1].y);
+        if (d < 3) continue;
+        if (acc + d > maxLen) {
+          const k = (maxLen - acc) / d;
+          pts.push({ x: raw[i - 1].x + (raw[i].x - raw[i - 1].x) * k,
+            y: raw[i - 1].y + (raw[i].y - raw[i - 1].y) * k });
+          acc = maxLen; break;
+        }
+        pts.push({ x: raw[i].x, y: raw[i].y }); acc += d;
+      }
+      return { pts, len: acc };
+    };
+    if (state.trail && state.trail.length > 2) {
+      const r = walk([{ x: head.x, y: head.y }, ...[...state.trail].reverse()]);
+      if (r.len > 110) return r.pts;
+    }
+    // No usable trail (shot 03, delivery): tail back along the
+    // groove itself — nearest carve source, points behind the head.
+    const bySrc = new Map();
+    for (const g of state.grooves || []) {
+      if (!bySrc.has(g.src)) bySrc.set(g.src, []);
+      bySrc.get(g.src).push(g);
+    }
+    let best = null;
+    for (const pts of bySrc.values()) {
+      const sorted = [...pts].sort((a, b) => a.x - b.x);
+      let bi = 0, bd = 1e9;
+      sorted.forEach((p, i) => {
+        const d = Math.hypot(p.x - head.x, p.y - head.y);
+        if (d < bd) { bd = d; bi = i; }
+      });
+      if (!best || bd < best.bd) best = { sorted, bi, bd };
+    }
+    if (best && best.bd < 90) {
+      const r = walk([{ x: head.x, y: head.y },
+        ...best.sorted.slice(0, best.bi + 1).reverse()]);
+      if (r.len > 60) return r.pts;
+    }
+    return [{ x: head.x, y: head.y },
+      { x: head.x - head.dx * maxLen, y: head.y - head.dy * maxLen }];
+  }
+  function buildComet(state, group) {
+    const head = cometHead(state);
+    if (!head) return false;
+    const k = head.intensity;
+    const path = cometPath(state, head, 240 + 130 * k);
+    // Tail: violet falloff under a thin white-hot core.
+    const tail = taperedRibbon(path, 0.42, NEON.bright, NEON.edge, 0.62 * k, 0.028);
+    if (tail) group.add(tail);
+    const core = taperedRibbon(path, 0.13, 0xffffff, NEON.highlight, 0.96 * k, 0.034);
+    if (core) group.add(core);
+    // Lens circles: 3 faint thin rings down the tail, flat on ice.
+    const cum = [0];
+    for (let i = 1; i < path.length; i++)
+      cum.push(cum[i - 1] + Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y));
+    const total = cum[cum.length - 1] || 1;
+    const atFrac = (f) => {
+      const want = total * f;
+      let i = cum.findIndex((d) => d >= want);
+      if (i < 1) i = 1;
+      const seg = (cum[i] - cum[i - 1]) || 1, t = (want - cum[i - 1]) / seg;
+      return { x: path[i - 1].x + (path[i].x - path[i - 1].x) * t,
+        y: path[i - 1].y + (path[i].y - path[i - 1].y) * t };
+    };
+    [[0.20, 0.34, 0.34], [0.42, 0.46, 0.25], [0.64, 0.58, 0.17]]
+      .slice(0, COMET_LENS_CIRCLES)
+      .forEach(([f, diam, op]) => {
+        const p = atFrac(f);
+        group.add(flatGlow(p.x, p.y, diam, NEON.highlight, op * k, 0.030, true));
+      });
+    // One soft halo ring around the head, then the flare itself:
+    // violet disc + smaller white-violet centre, offset a touch
+    // behind the stone so its top and handle never wash out.
+    group.add(flatGlow(head.x, head.y, 1.12, NEON.core, 0.42 * k, 0.026, true));
+    const bx = head.x - head.dx * 9, by = head.y - head.dy * 9;
+    group.add(flatGlow(bx, by, 0.94, NEON.core, 0.58 * k, 0.032));
+    group.add(flatGlow(bx, by, 0.50, 0xffffff, 0.82 * k, 0.038));
+    // Thin star rays, varied lengths, seeded and stable.
+    const rnd = seededRng(777);
+    const base = Math.atan2(head.dy, head.dx);
+    const rays = [];
+    for (let i = 0; i < 6; i++) {
+      rays.push({ angle: base + (i / 6) * Math.PI * 2 + (rnd() - 0.5) * 0.35,
+        len: 0.55 + rnd() * 0.30,
+        hex: i % 2 ? NEON.bright : NEON.highlight });
+    }
+    group.add(starRays(head.x, head.y, rays, 0.040, 0.88 * k, 0.036));
+    return true;
+  }
+
+  // Impact burst at the contact point (shot 03 + every hard hit in
+  // gameplay): white-hot flash, violet-and-gold star burst with
+  // rays of different lengths, ONE thin shockwave ring on the ice,
+  // small ice shards flying out. Drawn behind/between the stones
+  // (flat, depth-tested), diameter 2-2.5 stone widths, seeded.
+  // k fades/expands it over ~0.85 s of live play; shot 03 is k=1.
+  function buildImpact(state, group) {
+    const c = state.impactBurst;
+    if (!c) return;
+    const k = c.k ?? 1;
+    if (k <= 0.02) return;
+    const center = c.contact || c;
+    const seed = c.seed ?? Math.round(center.x * 7 + center.y * 13);
+    const spec = impactBurstSpec(seed);
+    const grow = 1.16 - 0.16 * k;
+    group.add(flatGlow(center.x, center.y, 0.95 * grow, NEON.core, 0.22 * k, 0.034));
+    group.add(flatGlow(center.x, center.y, 2.30 * STONE_W * grow,
+      NEON.highlight, 0.85 * k, 0.032, true));       // shockwave ring
+    group.add(starRays(center.x, center.y,
+      spec.rays.map((r, i) => ({ angle: r.angle, len: r.len * grow,
+        hex: r.gold ? NEON.gold : (i % 2 ? NEON.core : NEON.bright) })),
+      0.062, 0.95 * k, 0.040));
+    group.add(flatGlow(center.x, center.y, 0.40, 0xffffff, 0.92 * k, 0.044));
+    // Ice shards flying out, seeded positions/heights.
+    const pos = [];
+    for (const s of spec.shards) {
+      const v = toWorld(center.x + s.dx / SCALE, center.y + s.dy / SCALE);
+      pos.push(v.x, s.h, v.z);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const shards = new THREE.Points(g, new THREE.PointsMaterial({
+      color: 0xffffff, size: 0.038, map: getShardTex(), alphaTest: 0.08,
+      transparent: true, opacity: 0.95 * k, depthWrite: false,
+      toneMapped: false,
+    }));
+    shards.renderOrder = 6;
+    group.add(shards);
+  }
+
+  // Motion trail spray + comet + impact + struck-stone escape
+  // streak, rebuilt from state (cheap: a few hundred points).
   let fxKey = '';
   function rebuildFx(state) {
-    const heroBucket = state.hero
-      ? Math.round(state.hero.x / 18) + ':' + Math.round(state.hero.y / 18) : '-';
+    const head = cometHead(state);
+    const headBucket = head
+      ? Math.round(head.x / 8) + ':' + Math.round(head.y / 8) : '-';
     const struckBucket = state.struck && state.struck.trail
       ? state.struck.trail.length >> 1 : 0;
-    const key = heroBucket + '|' + struckBucket + '|' +
+    const impactBucket = state.impactBurst
+      ? Math.round(state.impactBurst.x) + ':' + Math.round(state.impactBurst.y) +
+        ':' + Math.round((state.impactBurst.k ?? 1) * 12) : '-';
+    const key = headBucket + '|' + struckBucket + '|' + impactBucket + '|' +
       (state.sweeping ? 1 : 0) + '|' + (state.view || '');
     if (key === fxKey) return;
     fxKey = key;
@@ -1225,32 +1510,24 @@ export function createScene3D(container, hud) {
       fxGroup.add(sprayAt(hero.x + 55, hero.y - 48, 90, 42, 6789));
       fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 90, 42, 24680));
     }
-    if (state.impactBurst) {
-      // Small sharp ice burst at the impact point: short flat
-      // spikes radiating on the ice, never hiding a stone or the
-      // button. Deterministic angles/lengths, shot 03 only.
-      const c = state.impactBurst;
-      for (let i = 0; i < 11; i++) {
-        const a = i * 2.39996 + 0.35;           // golden-angle spread
-        const len = 17 + (i % 4) * 6;           // game px, short
-        const spike = ribbon([
-          { x: c.x + Math.cos(a) * 13, y: c.y + Math.sin(a) * 13 },
-          { x: c.x + Math.cos(a) * len, y: c.y + Math.sin(a) * len },
-        ], 0.045, i % 3 ? 0xffffff : 0xffd34d, 0.95, 0.035);
-        if (spike) fxGroup.add(spike);
-      }
-    }
+    buildComet(state, fxGroup);
+    buildImpact(state, fxGroup);
     if (struck && struck.trail && struck.trail.length > 1) {
-      // One flat streak on the ice from the impact point to the
-      // struck stone, and nothing else: no ghost copies, no rings,
-      // no burst sprite. Only solid stones are ever on the sheet,
-      // so the eye reads shooter -> impact -> stone flying out.
-      const teamCore = struck.team === 'red' ? 0xe03434 : 0x2f6df0;
-      const streak = ribbon(struck.trail,
-        state.impactBurst ? 0.40 : 0.34,
-        state.impactBurst ? 0x6ea8ff : teamCore, 0.95,
-        state.impactBurst ? 0.09 : 0.018);
-      if (streak) fxGroup.add(streak);
+      if (state.impactBurst) {
+        // Short light streak showing the struck stone's escape
+        // direction: violet falloff + pale-blue core, brightest
+        // at the flying stone, tapering back to the impact point.
+        const path = [{ x: struck.x, y: struck.y }, ...[...struck.trail].reverse()];
+        const outer = taperedRibbon(path, 0.32, NEON.bright, NEON.edge, 0.55, 0.030);
+        if (outer) fxGroup.add(outer);
+        const core = taperedRibbon(path, 0.15, 0xbfe0ff, 0x6ea8ff, 0.95, 0.036);
+        if (core) fxGroup.add(core);
+      } else {
+        // No hard hit: the plain recorded escape trail, as before.
+        const teamCore = struck.team === 'red' ? 0xe03434 : 0x2f6df0;
+        const streak = ribbon(struck.trail, 0.34, teamCore, 0.95, 0.018);
+        if (streak) fxGroup.add(streak);
+      }
     }
     scene.add(fxGroup);
   }
@@ -1268,7 +1545,7 @@ export function createScene3D(container, hud) {
     if (leaveGroup) { scene.remove(leaveGroup); disposeGroup(leaveGroup); leaveGroup = null; }
     if (!path || path.length < 2) return;
     leaveGroup = dashedRibbon(path, 0.085, 0x33506e, 0.030);
-    if (leaveGroup) scene.add(leaveGroup);
+    if (leaveGroup) { leaveGroup.traverse((o) => { o.renderOrder = 4; }); scene.add(leaveGroup); }
   }
   let countingGroup = null;
   let countingKey = '';
@@ -1295,6 +1572,7 @@ export function createScene3D(container, hud) {
         countingGroup.add(ring);
       }
     }
+    countingGroup.traverse((o) => { o.renderOrder = 4; });
     scene.add(countingGroup);
   }
 
@@ -1327,7 +1605,7 @@ export function createScene3D(container, hud) {
       }
     } else { aimRing.visible = false; aimLockDot.visible = false; }
     rebuildGrooves(grooves || [], heroTeam, view === 'groove');
-    rebuildTrail(state.trail, !!state.feedback || view === 'groove', state.trailColor, view === 'groove', view === 'cover');
+    rebuildTrail(state.trail, !!state.feedback || view === 'groove', state.trailColor, view === 'groove', view === 'cover', !!cometHead(state));
     rebuildPredicted(state.predicted, !!state.aim || view === 'top', !!state.predictedDashed, view === 'groove');
     rebuildGhost(state.ghost, hero);
     rebuildLeavePath(state.leavePath);
@@ -1585,21 +1863,6 @@ export function createScene3D(container, hud) {
       // trail (impact -> current position), never hand-aimed, so the
       // composition follows whatever takeout the state holds.
       const struck = state.struck;
-      if (state.impactBurst) {
-      // Small sharp ice burst at the impact point: short flat
-      // spikes radiating on the ice, never hiding a stone or the
-      // button. Deterministic angles/lengths, shot 03 only.
-      const c = state.impactBurst;
-      for (let i = 0; i < 11; i++) {
-        const a = i * 2.39996 + 0.35;           // golden-angle spread
-        const len = 17 + (i % 4) * 6;           // game px, short
-        const spike = ribbon([
-          { x: c.x + Math.cos(a) * 13, y: c.y + Math.sin(a) * 13 },
-          { x: c.x + Math.cos(a) * len, y: c.y + Math.sin(a) * len },
-        ], 0.045, i % 3 ? 0xffffff : 0xffd34d, 0.95, 0.035);
-        if (spike) fxGroup.add(spike);
-      }
-    }
     if (struck && struck.trail && struck.trail.length > 1) {
         const impact = toWorld(struck.trail[0].x, struck.trail[0].y);
         const flown = toWorld(struck.x, struck.y);
@@ -1744,7 +2007,8 @@ export function createScene3D(container, hud) {
       ctx.fillStyle = fill;
       ctx.beginPath(); ctx.arc(mx(HOUSE.x), my(HOUSE.y), r * ms, 0, 7); ctx.fill();
     }
-    // Groove first (under stones): neon-violet centreline per carve source.
+    // Groove first (under stones): navy channel, violet core and a
+    // white-hot spine per carve source — same language as the 3D.
     const bySrc = new Map();
     for (const g of state.grooves || []) {
       if (!bySrc.has(g.src)) bySrc.set(g.src, []);
@@ -1753,12 +2017,14 @@ export function createScene3D(container, hud) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const pts of bySrc.values()) {
       const sorted = [...pts].sort((a, b) => a.x - b.x);
-      ctx.strokeStyle = '#4B0A80'; ctx.lineWidth = 13;
+      ctx.strokeStyle = '#071633'; ctx.lineWidth = 13;
       ctx.beginPath();
       sorted.forEach((pt, i) => i ? ctx.lineTo(mx(pt.x), my(pt.y))
                                   : ctx.moveTo(mx(pt.x), my(pt.y)));
       ctx.stroke();
       ctx.strokeStyle = '#9B1DFF'; ctx.lineWidth = 8.5;
+      ctx.stroke();
+      ctx.strokeStyle = '#F0DCFF'; ctx.lineWidth = 2.5;
       ctx.stroke();
     }
     for (const st of state.stones || []) {
