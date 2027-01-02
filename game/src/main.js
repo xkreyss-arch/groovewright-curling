@@ -246,7 +246,7 @@ function drawShot3D(kind, snap, t) {
       grooveTag: 'THEIR STONE, OUR GROOVE',
       grooveTagAt: hero,
       grooveTagMedium: true,
-      grooveTagOffset: [335, 235],
+      grooveTagOffset: [235, 85],
       ghostTag: '',
       phaseLabel: `END ${m.end} OF ${m.endsTotal}`,
       status: `FJORD DRAW BENT BY EMBER'S GROOVE \u00B7 STONE ${m.thrown.red + m.thrown.blue} OF 16`,

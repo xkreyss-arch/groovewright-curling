@@ -1117,9 +1117,9 @@ export function createScene3D(container, hud) {
       // Higher three-quarter: the whole divergence fits — dashed
       // intended line to the button, solid real path bent away
       // along the gold groove, every stone inside the frame.
-      camera.position.set(-2.80, 4.35, -8.35);
-      camera.lookAt(-0.05, 0, -3.30);
-      camPos.copy(camera.position); camTarget.set(-0.05, 0, -3.30);
+      camera.position.set(-1.85, 2.80, -5.70);
+      camera.lookAt(0.25, 0, -2.60);
+      camPos.copy(camera.position); camTarget.set(0.25, 0, -2.60);
     } else if (state.view === 'cover') {
       // Judge framing: ~1.3x closer than the old wide shot, so the
       // sweepers and the hero stone carry the frame; the groove

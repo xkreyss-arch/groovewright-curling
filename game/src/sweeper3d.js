@@ -164,7 +164,7 @@ class LoftBuilder {
         const s2 = (s + 1) % radial;
         const q0 = ringStart[r] + s, q1 = ringStart[r] + s2;
         const q2 = ringStart[r + 1] + s, q3 = ringStart[r + 1] + s2;
-        this.index.push(q0, q2, q1, q1, q2, q3);
+        this.index.push(q0, q1, q2, q1, q3, q2);
       }
     }
     const cap = (ring, point, isEnd) => {
@@ -177,8 +177,8 @@ class LoftBuilder {
       this.skinWeight.push(1, 0, 0, 0);
       for (let s = 0; s < radial; s++) {
         const s2 = (s + 1) % radial;
-        if (isEnd) this.index.push(ring + s, idx, ring + s2);
-        else this.index.push(ring + s, ring + s2, idx);
+        if (isEnd) this.index.push(ring + s, ring + s2, idx);
+        else this.index.push(ring + s, idx, ring + s2);
       }
     };
     if (capStart) cap(ringStart[0], points[0], false);
@@ -406,14 +406,14 @@ export function buildSweeper(team = 'red', variant = 0) {
     // 768px, small enough not to read as a doll's painted eyes.
     const white = new THREE.Mesh(new THREE.SphereGeometry(0.024, 14, 12), faceWhite);
     white.scale.set(1.08, 1.05, 0.52);
-    white.position.set(sx * 0.038, 0.018, 0.092);
+    white.position.set(sx * 0.038, 0.018, 0.100);
     bones.head.add(white);
     const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.0105, 12, 10), faceDark);
     pupil.scale.set(1, 1.15, 0.6);
-    pupil.position.set(sx * 0.038, 0.016, 0.104);
+    pupil.position.set(sx * 0.038, 0.016, 0.112);
     bones.head.add(pupil);
     const brow = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.009, 0.010), hairMat);
-    brow.position.set(sx * 0.038, 0.058, 0.092);
+    brow.position.set(sx * 0.038, 0.058, 0.100);
     brow.rotation.z = sx * -0.18;
     bones.head.add(brow);
     brows.push(brow);
@@ -426,21 +426,21 @@ export function buildSweeper(team = 'red', variant = 0) {
     bones.head.add(ear);
     const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.020, 10, 8), cheekMat);
     cheek.scale.set(0.8, 0.55, 0.3);
-    cheek.position.set(sx * 0.052, -0.030, 0.082);
+    cheek.position.set(sx * 0.052, -0.030, 0.090);
     bones.head.add(cheek);
   }
   // Nose: small skin-toned bump proud of the loft, lit like skin.
   const noseMesh = new THREE.Mesh(new THREE.SphereGeometry(0.016, 12, 10),
     new THREE.MeshStandardMaterial({ color: SKINS[variant % SKINS.length], roughness: 0.7 }));
   noseMesh.scale.set(0.85, 1.25, 0.9);
-  noseMesh.position.set(0, -0.012, 0.104);
+  noseMesh.position.set(0, -0.012, 0.110);
   bones.head.add(noseMesh);
   const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.026, 14, 10), mouthMat);
   mouth.scale.set(1.25, 0.95, 0.5);
-  mouth.position.set(0, -0.056, 0.092);
+  mouth.position.set(0, -0.056, 0.100);
   bones.head.add(mouth);
   const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.009, 0.006), faceWhite);
-  teeth.position.set(0, -0.046, 0.101);
+  teeth.position.set(0, -0.046, 0.109);
   bones.head.add(teeth);
   // Expressions from the moment, set per role by the scene:
   // strain (sweeping), shout (skip), laugh (winners), down (losers).
@@ -480,21 +480,21 @@ export function buildSweeper(team = 'red', variant = 0) {
   const bandMat = new THREE.MeshStandardMaterial({
     color: kit.accent, roughness: 0.85 });
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(0.106, 16, 11, 0, Math.PI * 2, 0, 1.42), beanieMat);
-  dome.position.set(0, 0.048, -0.012);
-  dome.scale.set(1, 0.96, 1.09);
-  dome.rotation.x = -0.36; // front edge lifted clear of the brows
+    new THREE.SphereGeometry(0.128, 18, 12, 0, Math.PI * 2, 0, 1.50), beanieMat);
+  dome.position.set(0, 0.058, -0.018);
+  dome.scale.set(1, 0.98, 1.12);
+  dome.rotation.x = -0.24; // front edge lifted clear of the brows
   bones.head.add(dome);
   const band = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.101, 0.106, 0.040, 18, 1, true), bandMat);
-  band.position.set(0, 0.088, -0.006);
-  band.scale.set(1, 1, 1.09);
+    new THREE.CylinderGeometry(0.120, 0.126, 0.046, 20, 1, true), bandMat);
+  band.position.set(0, 0.094, -0.010);
+  band.scale.set(1, 1, 1.12);
   band.rotation.x = -0.20;
   band.material.side = THREE.DoubleSide;
   bones.head.add(band);
   const pompom = new THREE.Mesh(new THREE.SphereGeometry(0.030, 12, 10),
     new THREE.MeshStandardMaterial({ color: 0xf2f5f9, roughness: 0.95 }));
-  pompom.position.set(0, 0.150, -0.028);
+  pompom.position.set(0, 0.176, -0.036);
   bones.head.add(pompom);
   const stats = {
     arms: 2, legs: 2,
