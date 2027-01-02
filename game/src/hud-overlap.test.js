@@ -1,7 +1,7 @@
 // GROOVEWRIGHT HUD overlap test —
 // run: node --test game/src/hud-overlap.test.js
 //
-// Regression guard for the cover bug where the yellow groove
+// Regression guard for the cover bug where the neon groove
 // headline rendered behind the bottom bar. For each of the four dossier screenshots this
 // loads the real shot (?shot=cover|topdown|groove|delivery) in headless
 // Chromium at the screenshot size, reads the on-screen box of every
@@ -188,7 +188,7 @@ for (const shot of SHOTS) {
       if (shot === 'cover') {
         const tag = boxes.find((b) => b.id === 'hud-groove-tag');
         assert.ok(tag, 'cover: groove headline is visible');
-        assert.equal(tag.text, 'SWEEP A GOLD GROOVE.\nLATER STONES RIDE IT.',
+        assert.equal(tag.text, 'SWEEP A NEON GROOVE.\nLATER STONES RIDE IT.',
           'cover: headline is exactly two lines');
         // The headline is the biggest text in the frame and sits
         // above the bottom inventory strip.

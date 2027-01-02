@@ -242,7 +242,7 @@ test('shot 02 price: own groove bends the draw wide, counts and charges klop', (
 
 test('shot 03 HIT AND STAY: red hits blue out and holds the centre', () => {
   // Exact ?shot=groove state (sim.js grooveShot): FJORD blue on the
-  // button, EMBER carves the gold groove through, FJORD guard hogged,
+  // button, EMBER carves the neon groove through, FJORD guard hogged,
   // EMBER red hits blue and stays, frozen 18 ticks after impact.
   const snap = grooveShot();
   const hero = snap.hero;

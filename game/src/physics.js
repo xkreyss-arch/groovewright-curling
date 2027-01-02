@@ -1,5 +1,5 @@
 // Stone physics: ice friction, handle curl, stone-on-stone take-outs,
-// and the GROOVEWRIGHT rule — a gold groove carved by sweeping bends
+// and the GROOVEWRIGHT rule — a neon groove carved by sweeping bends
 // every later stone that crosses it toward the groove's own direction.
 import { SHEET, STONE_R, FRICTION, SWEEP_FRICTION, CURL, GROOVE_STEER, GROOVE_RADIUS, GROOVE_CENTER, HOG_X, BACK_X, clamp } from './config.js';
 
@@ -38,7 +38,7 @@ export function grooveSteer(grooves, stone, dt, skipSrc = -1) {
   // The groove is a channel, not a magnet at a distance: inside its
   // drawn width it both turns the stone along the groove direction
   // AND pulls it back onto the centreline, so a stone that enters
-  // visibly rides the gold rail instead of floating beside it.
+  // visibly rides the neon rail instead of floating beside it.
   const ox = best.x - stone.x, oy = best.y - stone.y;
   const along = ox * best.dx + oy * best.dy;
   const latX = ox - best.dx * along, latY = oy - best.dy * along;

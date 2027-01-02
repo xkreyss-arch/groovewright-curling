@@ -1,6 +1,6 @@
 // GROOVEWRIGHT — one 3D arena, menu to match result.
 //
-// The game: 8 ends, 8 stones a team, hammer last, and the gold
+// The game: 8 ends, 8 stones a team, hammer last, and the neon
 // groove you carve by sweeping bends every later stone. The 3D
 // renderer (scene3d.js) is the default and only view — menu, all
 // three modes, all 24 puzzles, match result. The old 2D broadcast
@@ -263,7 +263,7 @@ function drawShot3D(kind, snap, t) {
       // above); the groove sentence lives on the cover only, so it
       // is never a smaller duplicate here.
       grooveTag: kind === 'cover'
-        ? 'SWEEP A GOLD GROOVE.\nLATER STONES RIDE IT.' : '',
+        ? 'SWEEP A NEON GROOVE.\nLATER STONES RIDE IT.' : '',
       grooveTagAt: tagAt,
       grooveTagLarge: kind === 'cover',
       // Cover headline: the biggest text in the frame, on the empty
@@ -290,7 +290,7 @@ function drawShot3D(kind, snap, t) {
     // real simulated throw in sim.js grooveShot — EMBER red at the
     // centre (17px from the button), FJORD blue knocked outward
     // (83px from the button, edge gap 51px, about one stone width),
-    // one solid blue streak back to the impact point, the gold
+    // one solid blue streak back to the impact point, the neon
     // groove leading into the red stone, and the big magenta/
     // violet lens-burst flare centred exactly on the red/blue
     // contact point behind both stones. Exactly two labels, both
@@ -343,7 +343,7 @@ function drawShot3D(kind, snap, t) {
     // the throw; the delivery stone sits where the live slide
     // animation puts it at k=0.84 (stone x = 128 + 210 * ease,
     // ease = 0.16 + 0.84 * ((0.84 - 0.48) / 0.52)^1.35 = 0.671,
-    // so x = 269), on the gold groove the earlier carves laid
+    // so x = 269), on the neon groove the earlier carves laid
     // down the sheet. Same deliver() pose a player sees in play.
     const mBefore = clone(m);
     mBefore.thrown.red -= 1; // the last stone, not yet released
@@ -562,7 +562,7 @@ function drawMenu(t = 0) {
     </div>`).join('');
   menuPanel.innerHTML = `
     <h1>GROOVEWRIGHT <span>FINAL</span></h1>
-    <p class="tagline">Sweep to carve gold grooves that bend later stones
+    <p class="tagline">Sweep to carve neon grooves that bend later stones
       \u2014 yours included. 8 ends \u00B7 16 stones \u00B7 3 CPU skips
       \u00B7 3 modes \u00B7 24 puzzles.</p>
     <div class="row-label">MODE</div>
@@ -1060,7 +1060,7 @@ function drawLive(t) {
       : 'Release to throw!';
   } else if (live.phase === 'sliding' && live.hero && live.hero.team === 'red') {
     hint = live.carveArmed
-      ? 'Hold mouse / SPACE to sweep + carve the gold groove \u00B7 C disarms carve'
+      ? 'Hold mouse / SPACE to sweep + carve the neon groove \u00B7 C disarms carve'
       : 'Hold mouse / SPACE to sweep \u00B7 C arms carve';
   } else if (live.phase === 'cpuWait') {
     hint = `${live.state.m.skip.name} is in the hack\u2026`;

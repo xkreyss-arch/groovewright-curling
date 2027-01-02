@@ -1,13 +1,13 @@
 // Final-change impact flare tests — run:
 // node --test game/src/final-impact.test.js
-// Shot 03 only: gold groove restored (pre-6aa9506), purple comet
-// gone, big magenta/violet lens burst at the contact point.
+// Shot 03: big magenta/violet lens burst at the contact point;
+// groove recoloured neon to match it (same shape/width).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { IMPACT_FLARE, impactFlareSpec } from './scene3d.js';
+import { IMPACT_FLARE, NEON_GROOVE, impactFlareSpec } from './scene3d.js';
 import { grooveShot } from './sim.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -70,14 +70,28 @@ test('contact point sits between the red and blue stones', () => {
     `${dBlue.toFixed(0)} apart ${dStones.toFixed(0)})`);
 });
 
-test('gold groove wording restored, comet and neon gone', () => {
+test('neon groove wording, gold groove gone, gold UI stays', () => {
   const all = read('main.js') + read('scene3d.js') +
     read('../index.html') + read('../../README.md');
-  assert.ok(/SWEEP A GOLD GROOVE/.test(all), 'GOLD GROOVE headline');
-  assert.ok(/Carve Gold Grooves/.test(all), 'gold title');
-  assert.ok(!/NEON GROOVE|Neon Grooves|neon groove/.test(all),
-    'no neon wording');
-  assert.ok(!/comet/i.test(all), 'purple comet dropped completely');
+  assert.ok(/SWEEP A NEON GROOVE/.test(all), 'NEON GROOVE headline');
+  assert.ok(/Carve Neon Grooves/.test(all), 'neon title');
+  assert.ok(!/GOLD GROOVE|Gold Grooves|gold groove/.test(all),
+    'no gold groove wording left');
+  const html = read('../index.html');
+  assert.ok(/#ffd34d/.test(html), 'yellow HUD / gold UI borders stay');
+});
+
+test('neon groove colours match flare, normal blending', () => {
+  assert.equal(NEON_GROOVE.core, 0xffffff);
+  assert.equal(NEON_GROOVE.magenta, IMPACT_FLARE.magenta);
+  assert.equal(NEON_GROOVE.edge, IMPACT_FLARE.edge);
+  assert.equal(NEON_GROOVE.violet, IMPACT_FLARE.ray);
+  const scene = read('scene3d.js');
+  assert.ok(!/AdditiveBlending/.test(scene), 'no additive washout');
+  assert.ok(scene.includes("ctx.strokeStyle = '#ff2bd6'"),
+    'minimap groove magenta');
+  assert.ok(scene.includes("ctx.strokeStyle = '#3b0764'"),
+    'minimap groove violet edge');
 });
 
 test('shot 03 keeps scoreboard, minimap and inventory strip', () => {

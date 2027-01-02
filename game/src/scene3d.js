@@ -1,6 +1,6 @@
 // GROOVEWRIGHT Step 2 — the 3D broadcast scene.
 //
-// One high three-quarter camera over a bright arena: the carved gold
+// One high three-quarter camera over a bright arena: the carved neon
 // groove bends across the sheet into the house, two sweepers work the
 // moving stone between them, the skip points and shouts from behind
 // the house, and the opponents watch from the boards. Every position
@@ -57,7 +57,7 @@ export const SHOT_CAMS = {
   // picked front camera — very low at ice level, slightly in front
   // of the thrower and stepped to his broom/sliding-leg side, so the stone
   // is large in the foreground, the whole lunge fits behind it and
-  // the gold groove runs under the stone toward the viewer. The
+  // the neon groove runs under the stone toward the viewer. The
   // crowd and original banners fill both sides behind him.
   delivery: {
     A: { pos: [4.50, 4.00, 1.50], tgt: [1.00, 0, -2.25], fov: 48 },
@@ -72,7 +72,7 @@ export const SHOT_PICK = { cover: 'C', top: 'C', groove: 'C', end: 'C', delivery
 // centre, vivid magenta body, deep violet rays with a saturated
 // violet outer edge. Normal alpha blending (never additive: on
 // white ice additive glow washes out), toneMapped off so the
-// colours read exactly on ice, red rings and the gold groove.
+// colours read exactly on ice, red rings and the neon groove.
 // Diameter about 3 stone widths (stone = 48 game px), 12 uneven
 // long/short spikes, 10 sharp ice shards flying outward. Flat on
 // the ice behind both stones, so stones, colours, handles,
@@ -191,37 +191,33 @@ function shotCamFor(state) {
   return table[state.camVariant] || table[SHOT_PICK[state.view]];
 }
 
-const GOLD = { edge: 0xa87408, mid: 0xe8a812, core: 0xffd34d };
-// Carved-channel cross-section: a trench cut in ICE filled with
-// molten gold — the single most visible element in every shot.
-// Saturated gold bed, DARKER carved gold edges where the walls fall
-// into shadow, a bright rim crest, and only a thin shattered-frost
-// lip where the cut meets the sheet. Never a pale tan track.
+// Neon groove (recolour): comet-light cross-section matching the
+// shot 03 impact flare — thin white-hot centre, vivid magenta,
+// saturated violet edges. Same profile offsets/heights (same carved
+// shape and width as the previous groove); only the colours change.
+// Normal alpha blending, toneMapped off: on white ice additive
+// glow would wash out. No dark channel, no box, no halo wash.
 // [offset as fraction of width, height, colour]
+export const NEON_GROOVE = {
+  edge: 0x3b0764, violet: 0x5e0d9e, deep: 0x7b1fa2,
+  magenta: 0xff2bd6, hot: 0xff7ae6, core: 0xffffff,
+};
 const CHANNEL_HOT = [
-  [-0.62, 0.008, 0xdcecf6], [-0.55, 0.034, 0xffd34d], [-0.47, 0.016, 0x7a4d00],
-  [-0.38, 0.005, 0x9a6200], [-0.26, 0.007, 0xd98e00], [-0.12, 0.010, 0xffb300],
-  [0.00, 0.011, 0xffc21f],
-  [0.12, 0.010, 0xffb300], [0.26, 0.007, 0xd98e00], [0.38, 0.005, 0x9a6200],
-  [0.47, 0.016, 0x7a4d00], [0.55, 0.034, 0xffd34d], [0.62, 0.008, 0xdcecf6],
+  [-0.62, 0.008, 0x3b0764], [-0.55, 0.034, 0x5e0d9e], [-0.47, 0.016, 0x7b1fa2],
+  [-0.38, 0.005, 0xc400b8], [-0.26, 0.007, 0xff2bd6], [-0.12, 0.010, 0xff2bd6],
+  [-0.05, 0.011, 0xff7ae6], [0.00, 0.011, 0xffffff], [0.05, 0.011, 0xff7ae6],
+  [0.12, 0.010, 0xff2bd6], [0.26, 0.007, 0xff2bd6], [0.38, 0.005, 0xc400b8],
+  [0.47, 0.016, 0x7b1fa2], [0.55, 0.034, 0x5e0d9e], [0.62, 0.008, 0x3b0764],
 ];
 const CHANNEL_COLD = [
-  [-0.62, 0.008, 0xd4e4f0], [-0.55, 0.028, 0xe8b93e], [-0.47, 0.013, 0x6e4700],
-  [-0.38, 0.004, 0x8a5c00], [-0.26, 0.006, 0xc07f00], [-0.12, 0.008, 0xe09c00],
-  [0.00, 0.009, 0xeda90c],
-  [0.12, 0.008, 0xe09c00], [0.26, 0.006, 0xc07f00], [0.38, 0.004, 0x8a5c00],
-  [0.47, 0.013, 0x6e4700], [0.55, 0.028, 0xe8b93e], [0.62, 0.008, 0xd4e4f0],
+  [-0.62, 0.008, 0x3b0764], [-0.55, 0.028, 0x5e0d9e], [-0.47, 0.013, 0x7b1fa2],
+  [-0.38, 0.004, 0xa8009e], [-0.26, 0.006, 0xe012c2], [-0.12, 0.008, 0xe012c2],
+  [-0.05, 0.009, 0xff7ae6], [0.00, 0.009, 0xffffff], [0.05, 0.009, 0xff7ae6],
+  [0.12, 0.008, 0xe012c2], [0.26, 0.006, 0xe012c2], [0.38, 0.004, 0xa8009e],
+  [0.47, 0.013, 0x7b1fa2], [0.55, 0.028, 0x5e0d9e], [0.62, 0.008, 0x3b0764],
 ];
-
-// Shot 03 only: deeper, saturated gold so the groove bed does not
-// wash out to cream under the arena lights at the high side angle.
-const CHANNEL_CRISP = [
-  [-0.62, 0.008, 0x8a5c00], [-0.55, 0.034, 0xd98e00], [-0.47, 0.016, 0x5c3a00],
-  [-0.38, 0.005, 0x7a4d00], [-0.26, 0.007, 0xb96a00], [-0.12, 0.010, 0xe07f00],
-  [0.00, 0.011, 0xeb8c00],
-  [0.12, 0.010, 0xe07f00], [0.26, 0.007, 0xb96a00], [0.38, 0.005, 0x7a4d00],
-  [0.47, 0.016, 0x5c3a00], [0.55, 0.034, 0xd98e00], [0.62, 0.008, 0x8a5c00],
-];
+// Shot 03: same neon profile, fully saturated so it matches the flare.
+const CHANNEL_CRISP = CHANNEL_HOT;
 
 function canvasTexture(w, h, draw) {
   const cv = document.createElement('canvas');
@@ -375,7 +371,7 @@ function sprayAt(x, y, count, spread, seed, size = 0.0135) {
 
 // Groove as a channel carved into the ice: a profiled ribbon whose
 // rim crest catches light, inner walls fall into shadow and the bed
-// glows bright gold — never a flat tan road.
+// glows neon magenta/violet — never a flat tan road.
 function channelRibbon(points, width, profile, fadeEnds = false) {
   if (!points || points.length < 2) return null;
   const pts = points.map((p) => toWorld(p.x, p.y));
@@ -406,14 +402,12 @@ function channelRibbon(points, width, profile, fadeEnds = false) {
       endFadeUvs(pts, profile.length, typeof fadeEnds === 'number' ? fadeEnds : 0.55), 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.28, metalness: 0.25,
-    emissive: 0xa86e00, emissiveIntensity: 0.38,
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+    vertexColors: true, toneMapped: false,
     transparent: fadeEnds, depthWrite: !fadeEnds,
     alphaMap: fadeEnds ? endFadeTex : null,
     polygonOffset: true, polygonOffsetFactor: -2, side: THREE.DoubleSide,
   }));
-  m.receiveShadow = true;
   return m;
 }
 
@@ -1142,20 +1136,20 @@ export function createScene3D(container, hud) {
       const hot = team === heroTeam;
       const w = GROOVE_RADIUS * 2 * SCALE;
       // Shattered-ice halo around the cut: thin pale frost lip only,
-      // so the saturated gold bed carries the whole read.
+      // so the saturated neon bed carries the whole read.
       // Shot 03 (crisp): the groove is the subject, so the frost
       // halo and pale spine that wash it out at this angle are
       // thinned, the saturated hot channel carries it, and the
       // end fade is short — crisp edges, no washed patch near
       // the stones. Other views keep the safe-candidate look.
-      const melt = ribbon(sorted, w * (crisp ? 1.02 : 1.38), 0xcfe2f2,
-        crisp ? 0.06 : hot ? 0.45 : 0.30, 0.0025, crisp ? 0.18 : true);
+      const melt = ribbon(sorted, w * (crisp ? 1.02 : 1.38), 0x7b1fa2,
+        crisp ? 0.10 : hot ? 0.16 : 0.12, 0.0025, crisp ? 0.18 : true);
       if (melt) grooveGroup.add(melt);
       const channel = channelRibbon(sorted, w * 1.18,
         crisp ? CHANNEL_CRISP : hot ? CHANNEL_HOT : CHANNEL_COLD, crisp ? 0.18 : true);
       if (channel) grooveGroup.add(channel);
-      const spine = ribbon(sorted, w * 0.16, 0xffe98a,
-        crisp ? 0.12 : hot ? 0.45 : 0.30, 0.014, crisp ? 0.18 : true);
+      const spine = ribbon(sorted, w * 0.07, 0xffffff,
+        0.95, 0.014, crisp ? 0.18 : true);
       if (spine) grooveGroup.add(spine);
     }
     scene.add(grooveGroup);
@@ -1180,7 +1174,7 @@ export function createScene3D(container, hud) {
       // Thin frost trail: a narrow bright wake on the ice directly
       // behind the moving stone, over the last stretch of its path.
       // Removed from the cover (R3): the wide near-opaque cover
-      // version read as a white smear over the gold groove, so the
+      // version read as a white smear over the neon groove, so the
       // cover keeps only the brush trail above.
       if (!noFrost) {
         const wake = pts.slice(Math.max(0, pts.length - 26));
@@ -1534,7 +1528,7 @@ export function createScene3D(container, hud) {
         return;
       }
       // Beside the stone, never over the groove: both bodies stand
-      // well clear of the gold bed (groove half-width ~0.48m), the
+      // well clear of the neon bed (groove half-width ~0.48m), the
       // front sweeper level with the stone instead of ahead of it.
       // Cover shot: sweepers turned toward the camera so their
       // faces show (shotCam turn); live sweeping keeps the old yaw.
@@ -1733,7 +1727,7 @@ export function createScene3D(container, hud) {
     } else if (state.view === 'groove') {
       // Higher three-quarter: the whole divergence fits — dashed
       // intended line to the button, solid real path bent away
-      // along the gold groove, every stone inside the frame.
+      // along the neon groove, every stone inside the frame.
       camera.position.set(-1.85, 2.80, -5.70);
       camera.lookAt(0.25, 0, -2.60);
       camPos.copy(camera.position); camTarget.set(0.25, 0, -2.60);
@@ -1845,7 +1839,7 @@ export function createScene3D(container, hud) {
       ctx.fillStyle = fill;
       ctx.beginPath(); ctx.arc(mx(HOUSE.x), my(HOUSE.y), r * ms, 0, 7); ctx.fill();
     }
-    // Groove first (under stones): gold centreline per carve source.
+    // Groove first (under stones): neon centreline per carve source.
     const bySrc = new Map();
     for (const g of state.grooves || []) {
       if (!bySrc.has(g.src)) bySrc.set(g.src, []);
@@ -1854,12 +1848,14 @@ export function createScene3D(container, hud) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const pts of bySrc.values()) {
       const sorted = [...pts].sort((a, b) => a.x - b.x);
-      ctx.strokeStyle = '#8a5c00'; ctx.lineWidth = 13;
+      ctx.strokeStyle = '#3b0764'; ctx.lineWidth = 13;
       ctx.beginPath();
       sorted.forEach((pt, i) => i ? ctx.lineTo(mx(pt.x), my(pt.y))
                                   : ctx.moveTo(mx(pt.x), my(pt.y)));
       ctx.stroke();
-      ctx.strokeStyle = '#ffc21f'; ctx.lineWidth = 8.5;
+      ctx.strokeStyle = '#ff2bd6'; ctx.lineWidth = 8.5;
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5;
       ctx.stroke();
     }
     for (const st of state.stones || []) {

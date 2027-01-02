@@ -15,7 +15,7 @@ export const CURL = 24;               // sideways bend from the turn on the hand
 export const CARVE_CHARGES = 3;        // carving throws per team per end: the price of a groove
 export const GROOVE_STEER = 7;       // how hard a carved groove bends a stone
 export const GROOVE_RADIUS = 34;     // px from groove centreline where its force acts;
-                                     // the gold ribbon is drawn exactly this wide, so
+                                     // the neon ribbon is drawn exactly this wide, so
                                      // what you see is the area that bends you
 export const GROOVE_CENTER = 2.4;    // channel pull back onto the centreline (1/s)
 export const TEAMS = {
