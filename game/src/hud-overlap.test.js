@@ -202,13 +202,26 @@ for (const shot of SHOTS) {
           'cover: inventory strip spans the whole bottom');
       }
       if (shot === 'groove') {
-        // HIT AND STAY: exactly two labels, nothing else.
+        // HIT AND STAY: exactly two labels, plus scoreboard
+        // top-left, minimap top-right and the inventory strip.
         const notes = boxes.filter((b) => b.id.startsWith('hud-note-'));
         assert.equal(notes.length, 2, 'groove: exactly two labels');
         assert.deepEqual(notes.map((b) => b.text).sort(),
           ['KNOCKED OUT', 'OUR STONE HOLDS THE CENTER'],
           'groove: exact label texts');
-        assert.equal(boxes.length, 2, 'groove: no other HUD boxes');
+        const score = boxes.find((b) => b.id === 'hud-score');
+        assert.ok(score && score.left < 40 && score.top < 40,
+          'groove: scoreboard top-left');
+        const mm = boxes.find((b) => b.id === 'hud-minimap');
+        assert.ok(mm && mm.left > FRAME.width / 2 && mm.top < 40,
+          'groove: minimap top-right');
+        const strip = boxes.find((b) => b.id === 'hud-inventory');
+        assert.ok(strip && strip.left <= 1 &&
+          strip.right >= FRAME.width - 1 &&
+          strip.bottom >= FRAME.height - 1,
+          'groove: inventory strip spans the whole bottom');
+        assert.equal(boxes.length, 5,
+          'groove: two labels + scoreboard + minimap + strip');
       }
       if (shot === 'cover') {
         // Final round density: minimap top-right, OPTIONS BEFORE THE THROW

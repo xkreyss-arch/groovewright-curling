@@ -205,12 +205,12 @@ function drawShot3D(kind, snap, t) {
     m, stones: snap.stones, grooves: snap.grooves, hero,
     trail: snap.lastTrail ?? [], struck: snap.struck ?? null,
     sweeping: true,
-    // Cover: one bold inventory strip across the bottom. The
-    // other three shots keep the small inventory pill.
-    inventory: kind === 'cover'
+    // Cover and shot 03: one bold inventory strip across the
+    // bottom. The other shots keep the small inventory pill.
+    inventory: kind === 'cover' || kind === 'groove'
       ? '24 PUZZLES \u00B7 3 CPU SKIPS \u00B7 3 MODES \u00B7 8 ENDS \u00B7 16 STONES'
       : INVENTORY,
-    inventoryStrip: kind === 'cover',
+    inventoryStrip: kind === 'cover' || kind === 'groove',
   };
   if (kind === 'cover' || kind === 'topdown') {
     // End 8, last stone, 5–5: the groove label is true in physics.js
@@ -291,9 +291,21 @@ function drawShot3D(kind, snap, t) {
     // centre (17px from the button), FJORD blue knocked outward
     // (83px from the button, edge gap 51px, about one stone width),
     // one solid blue streak back to the impact point, the gold
-    // groove leading into the red stone. Exactly two labels, both
-    // clear of the stones and the groove; no other HUD in this shot.
+    // groove leading into the red stone, and the big magenta/
+    // violet lens-burst flare centred exactly on the red/blue
+    // contact point behind both stones. Exactly two labels, both
+    // clear of the stones and the groove, plus the scoreboard
+    // (top-left), minimap (top-right) and inventory strip
+    // (bottom) — none covers a stone, label or the flare core.
     const blue = snap.stones[0];
+    // Contact point: one stone radius back from blue's pre-impact
+    // centre along its escape direction — between the two stones.
+    const esc = snap.struck.trail;
+    const escDx = esc[esc.length - 1].x - esc[0].x;
+    const escDy = esc[esc.length - 1].y - esc[0].y;
+    const escLen = Math.hypot(escDx, escDy) || 1;
+    const contact = { x: snap.impact.x - (escDx / escLen) * 24,
+      y: snap.impact.y - (escDy / escLen) * 24 };
     s3.render({
       ...base,
       view: 'groove',
@@ -304,9 +316,8 @@ function drawShot3D(kind, snap, t) {
       ghost: [],
       branches: null,
       plan: null,
-      minimap: false,
-      inventory: '',
-      impactBurst: snap.impact,
+      minimap: true,
+      impactBurst: { ...snap.impact, contact, seed: 20270102, k: 1 },
       tiltStruck: true,
       annotations: [
         { text: 'KNOCKED OUT', at: blue, dx: 170, dy: -110 },
@@ -317,7 +328,7 @@ function drawShot3D(kind, snap, t) {
       banner: '',
       grooveTag: '',
       ghostTag: '',
-      phaseLabel: '',
+      phaseLabel: `END ${m.end} OF ${m.endsTotal} \u00B7 HIT AND STAY`,
       status: '',
       controls: null,
       hint: '',

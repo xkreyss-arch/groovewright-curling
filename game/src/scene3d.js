@@ -66,6 +66,124 @@ export const SHOT_CAMS = {
   },
 };
 export const SHOT_PICK = { cover: 'C', top: 'C', groove: 'C', end: 'C', delivery: 'C' };
+
+// Shot 03 impact flare (final change): a bright lens burst drawn
+// entirely in code at the red/blue contact point — white-hot
+// centre, vivid magenta body, deep violet rays with a saturated
+// violet outer edge. Normal alpha blending (never additive: on
+// white ice additive glow washes out), toneMapped off so the
+// colours read exactly on ice, red rings and the gold groove.
+// Diameter about 3 stone widths (stone = 48 game px), 12 uneven
+// long/short spikes, 10 sharp ice shards flying outward. Flat on
+// the ice behind both stones, so stones, colours, handles,
+// labels and HUD stay fully visible. Seeded and deterministic.
+export const IMPACT_FLARE = {
+  edge: 0x3b0764,      // saturated violet outer edge
+  ray: 0x5e0d9e,       // deep violet rays
+  magenta: 0xff2bd6,   // vivid magenta body
+  hot: 0xff7ae6,       // hot pink inner star
+  core: 0xffffff,      // white-hot centre
+  shard: 0xeaf6ff,     // ice shard faces
+  shardEdge: 0x7b1fa2, // violet shard shadow side
+};
+export function impactFlareSpec(seed = 20270102) {
+  let s = seed >>> 0 || 1;
+  const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  const spikes = [];
+  for (let i = 0; i < 12; i++) {
+    const long = i % 2 === 0;
+    spikes.push({
+      angle: (i / 12) * Math.PI * 2 + (rnd() - 0.5) * 0.22,
+      len: long ? 66 + rnd() * 9 : 42 + rnd() * 12,
+      valley: 17 + rnd() * 7,
+    });
+  }
+  const shards = [];
+  for (let i = 0; i < 10; i++) {
+    shards.push({
+      angle: (i / 10) * Math.PI * 2 + 0.31 + (rnd() - 0.5) * 0.4,
+      dist: 52 + rnd() * 34,
+      size: 9 + rnd() * 13,
+      spin: (rnd() - 0.5) * 0.9,
+    });
+  }
+  const maxLen = Math.max(...spikes.map((p) => p.len));
+  return { spikes, shards, maxLen, diameterStoneWidths: (maxLen * 2) / 48 };
+}
+// One flat jagged star layer on the ice, centred on a game point.
+// scale shrinks the whole star for the inner colour layers.
+function flatStar(cx, cy, spec, scale, color, opacity, y) {
+  const pos = [];
+  const c = toWorld(cx, cy);
+  const pts = [];
+  for (const p of spec.spikes) {
+    pts.push([cx + Math.cos(p.angle) * p.len * scale,
+      cy + Math.sin(p.angle) * p.len * scale]);
+    const va = p.angle + Math.PI / spec.spikes.length;
+    pts.push([cx + Math.cos(va) * p.valley * scale,
+      cy + Math.sin(va) * p.valley * scale]);
+  }
+  for (let i = 0; i < pts.length; i++) {
+    const a = toWorld(pts[i][0], pts[i][1]);
+    const b = toWorld(pts[(i + 1) % pts.length][0], pts[(i + 1) % pts.length][1]);
+    pos.push(c.x, y, c.z, a.x, y, a.z, b.x, y, b.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity, toneMapped: false,
+    depthWrite: false, side: THREE.DoubleSide,
+  }));
+  m.renderOrder = 4;
+  return m;
+}
+function flatDisc(cx, cy, radiusPx, color, opacity, y) {
+  const c = toWorld(cx, cy);
+  const m = new THREE.Mesh(
+    new THREE.CircleGeometry(radiusPx * SCALE, 36),
+    new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity, toneMapped: false,
+      depthWrite: false, side: THREE.DoubleSide,
+    }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(c.x, y, c.z);
+  m.renderOrder = 5;
+  return m;
+}
+// One sharp ice shard: a flat kite triangle pointing outward,
+// white face with a violet shadow sliver so it reads on white ice.
+function flatShard(cx, cy, shard, y) {
+  const group = new THREE.Group();
+  const a = shard.angle;
+  const px = cx + Math.cos(a) * shard.dist;
+  const py = cy + Math.sin(a) * shard.dist;
+  const tip = [px + Math.cos(a + shard.spin) * shard.size,
+    py + Math.sin(a + shard.spin) * shard.size];
+  const back = [px - Math.cos(a) * shard.size * 0.55,
+    py - Math.sin(a) * shard.size * 0.55];
+  const side = [px + Math.cos(a + Math.PI / 2) * shard.size * 0.34,
+    py + Math.sin(a + Math.PI / 2) * shard.size * 0.34];
+  const side2 = [px - Math.cos(a + Math.PI / 2) * shard.size * 0.34,
+    py - Math.sin(a + Math.PI / 2) * shard.size * 0.34];
+  const tri = (p, q, r, color, opacity) => {
+    const pos = [];
+    for (const pt of [p, q, r]) {
+      const v = toWorld(pt[0], pt[1]);
+      pos.push(v.x, y, v.z);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity, toneMapped: false,
+      depthWrite: false, side: THREE.DoubleSide,
+    }));
+    m.renderOrder = 6;
+    return m;
+  };
+  group.add(tri(back, side2, tip, IMPACT_FLARE.shardEdge, 0.95));
+  group.add(tri(back, tip, side, IMPACT_FLARE.shard, 0.98));
+  return group;
+}
 function shotCamFor(state) {
   if (!state.shotCam) return null;
   const table = SHOT_CAMS[state.view];
@@ -1164,7 +1282,11 @@ export function createScene3D(container, hud) {
     const struckBucket = state.struck && state.struck.trail
       ? state.struck.trail.length >> 1 : 0;
     const key = heroBucket + '|' + struckBucket + '|' +
-      (state.sweeping ? 1 : 0) + '|' + (state.view || '');
+      (state.sweeping ? 1 : 0) + '|' + (state.view || '') + '|' +
+      (state.impactBurst
+        ? Math.round(state.impactBurst.contact?.x ?? state.impactBurst.x) + ':' +
+          Math.round(state.impactBurst.contact?.y ?? state.impactBurst.y)
+        : '-');
     if (key === fxKey) return;
     fxKey = key;
     if (fxGroup) { scene.remove(fxGroup); disposeGroup(fxGroup); }
@@ -1177,18 +1299,46 @@ export function createScene3D(container, hud) {
       fxGroup.add(sprayAt(hero.x + 55, hero.y + 48, 90, 42, 24680));
     }
     if (state.impactBurst) {
-      // Small sharp ice burst at the impact point: short flat
-      // spikes radiating on the ice, never hiding a stone or the
-      // button. Deterministic angles/lengths, shot 03 only.
-      const c = state.impactBurst;
-      for (let i = 0; i < 11; i++) {
-        const a = i * 2.39996 + 0.35;           // golden-angle spread
-        const len = 17 + (i % 4) * 6;           // game px, short
-        const spike = ribbon([
-          { x: c.x + Math.cos(a) * 13, y: c.y + Math.sin(a) * 13 },
-          { x: c.x + Math.cos(a) * len, y: c.y + Math.sin(a) * len },
-        ], 0.045, i % 3 ? 0xffffff : 0xffd34d, 0.95, 0.035);
-        if (spike) fxGroup.add(spike);
+      // BIG lens-burst flare, shot 03 only, centred exactly on the
+      // red/blue contact point and drawn flat on the ice BEHIND
+      // both stones: saturated violet edge, deep violet rays,
+      // vivid magenta body, hot pink inner star, white-hot core,
+      // then sharp ice shards flying outward so it reads as a
+      // collision, not a lamp. Normal alpha blending throughout.
+      const c = state.impactBurst.contact || state.impactBurst;
+      const spec = impactFlareSpec(state.impactBurst.seed ?? 20270102);
+      fxGroup.add(flatStar(c.x, c.y, spec, 1.07, IMPACT_FLARE.edge, 0.96, 0.036));
+      fxGroup.add(flatStar(c.x, c.y, spec, 1.0, IMPACT_FLARE.ray, 0.97, 0.039));
+      fxGroup.add(flatStar(c.x, c.y, spec, 0.82, IMPACT_FLARE.magenta, 0.97, 0.042));
+      fxGroup.add(flatStar(c.x, c.y, spec, 0.56, IMPACT_FLARE.hot, 0.98, 0.045));
+      fxGroup.add(flatDisc(c.x, c.y, 26, IMPACT_FLARE.hot, 0.5, 0.047));
+      fxGroup.add(flatDisc(c.x, c.y, 18, IMPACT_FLARE.core, 0.98, 0.049));
+      fxGroup.add(flatDisc(c.x, c.y, 10, IMPACT_FLARE.core, 1.0, 0.051));
+      for (const shard of spec.shards) fxGroup.add(flatShard(c.x, c.y, shard, 0.053));
+      // Speed lines behind the blue stone: short parallel streaks
+      // trailing back toward the contact point along its escape
+      // direction, offset either side of the blue streak.
+      if (struck && struck.trail && struck.trail.length > 1) {
+        const t0 = struck.trail[0];
+        const t1 = struck.trail[struck.trail.length - 1];
+        const dx = t1.x - t0.x, dy = t1.y - t0.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len, uy = dy / len;
+        const nx = -uy, ny = ux;
+        const lines = [
+          { off: -34, back: 58, len: 52 }, { off: -20, back: 44, len: 66 },
+          { off: 20, back: 44, len: 66 }, { off: 34, back: 58, len: 52 },
+          { off: -47, back: 72, len: 38 }, { off: 47, back: 72, len: 38 },
+        ];
+        lines.forEach((ln, i) => {
+          const sx = struck.x - ux * ln.back + nx * ln.off;
+          const sy = struck.y - uy * ln.back + ny * ln.off;
+          const line = ribbon([
+            { x: sx, y: sy },
+            { x: sx + ux * ln.len, y: sy + uy * ln.len },
+          ], 0.04, i % 2 ? IMPACT_FLARE.magenta : IMPACT_FLARE.ray, 0.85, 0.055);
+          if (line) fxGroup.add(line);
+        });
       }
     }
     if (struck && struck.trail && struck.trail.length > 1) {
